@@ -195,10 +195,14 @@ test.describe('Design Studio on a phone', () => {
   });
 });
 
-test('the existing /studio designer still opens', async ({ page }) => {
+test('the existing /studio designer still opens, and links to Design Studio', async ({ page }) => {
   const errors = watchErrors(page);
   const response = await page.goto('/studio');
   expect(response?.status()).toBe(200);
   await expect(page.getByText(/Enter validated dimensions/)).toBeVisible({ timeout: 60_000 });
   expect(errors.filter((e) => e.startsWith('pageerror'))).toEqual([]);
+
+  await page.getByRole('link', { name: /Open Design Studio/ }).click();
+  await expect(page).toHaveURL(/\/studio\/cad$/);
+  await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible({ timeout: 60_000 });
 });
