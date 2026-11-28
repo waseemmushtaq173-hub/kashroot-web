@@ -14,6 +14,8 @@ import { createCarton, createCrate, createColdStore, createTruckLoad, createOrch
 import { cartonSummary, crateSummary, coldStoreSummary, truckLoadSummary, orchardLayoutSummary, estimateCartonBounds, estimateCrateBounds, estimateColdStoreBounds, estimateTruckLoadBounds, estimateOrchardLayoutBounds } from '@/lib/studio/registry';
 import { CartonSchema, CrateSchema, ColdStoreSchema, TruckLoadSchema, OrchardLayoutSchema } from '@/lib/studio/registry';
 
+import Link from 'next/link';
+
 import { PortalShell } from '@/components/layout/PortalShell';
 import { Box, CheckCircle2, XCircle, Loader2, Download, Upload, Copy, Trash2, Share2, RotateCcw, Eye, Edit2, Plus } from 'lucide-react';
 
@@ -233,6 +235,16 @@ export default function StudioPage() {
         { label: 'Saved', value: savedDesigns.length.toString(), trend: 'Designs' },
       ]}
     >
+      <Link
+        href="/studio/cad"
+        className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200 transition hover:ring-forest"
+      >
+        <span>
+          <span className="block text-sm font-semibold text-slate-800">New: Kashroot Design Studio (beta)</span>
+          <span className="block text-sm text-slate-600">A 3D CAD workspace for cold stores and farm buildings. Early version: more tools arrive with each release.</span>
+        </span>
+        <span className="text-sm font-semibold text-forest">Open Design Studio →</span>
+      </Link>
       <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
         {/* ── Sidebar: Form & Controls ───────────────────────── */}
         <div className="lg:sticky lg:top-6 space-y-4 max-h-[calc(100vh-8rem)] overflow-y-auto pr-2">
