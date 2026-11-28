@@ -1,12 +1,13 @@
 /**
- * Design Studio workspace logic: grid snapping, datum planes, camera maths,
+ * KashForge workspace logic: grid snapping, datum planes, camera maths,
  * the toolbar's phase labels and the workspace store. Pure: no browser.
  * Run: npx playwright test tests/cad-model.spec.ts
  */
 import { expect, test } from '@playwright/test';
 
 import { DATUM_PLANES, axisName, datumById, planeYAxis } from '@/features/cad/datums';
-import { createCadStore } from '@/features/cad/state/store';
+import { FEATURE_INFO, MAX_FEATURES, featureKey, newFeatureId, nextFeatureName, validateParams, type Feature } from '@/features/cad/documents/features';
+import { createCadStore, placementX, type BuildSummary } from '@/features/cad/state/store';
 import { CURRENT_PHASE, TOOLS, isToolAvailable } from '@/features/cad/tools';
 import {
   EMPTY_SCENE_BOUNDS,
@@ -141,10 +142,10 @@ test.describe('toolbar phases', () => {
     }
   });
 
-  test('phase 1 enables only the tools that work', () => {
+  test('phase 2 enables only the tools that work', () => {
     // Raise this list together with CURRENT_PHASE, never ahead of the code.
-    expect(CURRENT_PHASE).toBe(1);
-    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['select', 'fit', 'grid', 'axes', 'settings']);
+    expect(CURRENT_PHASE).toBe(2);
+    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['select', 'box', 'cylinder', 'fit', 'grid', 'axes', 'settings']);
   });
 });
 
@@ -200,5 +201,171 @@ test.describe('workspace store', () => {
     store.getState().select(null);
     store.getState().setHover(null);
     expect(updates).toBe(1);
+  });
+});
+
+test.describe('feature definitions', () => {
+  test('defaults pass their own checks', () => {
+    for (const type of ['box', 'cylinder'] as const) expect(validateParams(type, { ...FEATURE_INFO[type].defaults }).ok, type).toBe(true);
+  });
+
+  test('a bad value is refused with the field and its limits named', () => {
+    expect(validateParams('box', { ...FEATURE_INFO.box.defaults, length: 0 })).toEqual({
+      ok: false,
+      error: 'Length (X) must be between 0.1 mm and 10,00,000 mm.',
+    });
+    expect(validateParams('cylinder', { ...FEATURE_INFO.cylinder.defaults, z: -2_000_000 })).toEqual({
+      ok: false,
+      error: 'Base Z must be between -10,00,000 mm and 10,00,000 mm.',
+    });
+    expect(validateParams('box', { ...FEATURE_INFO.box.defaults, height: Number.NaN }).ok).toBe(false);
+    expect(validateParams('box', { ...FEATURE_INFO.box.defaults, colour: 1 }).ok).toBe(false);
+  });
+
+  test('the geometry key ignores name and visibility', () => {
+    const f: Feature = { id: 'a', name: 'Box 1', visible: true, type: 'box', params: { length: 1, width: 2, height: 3, x: 0, y: 0, z: 0 } };
+    expect(featureKey({ ...f, name: 'Other', visible: false } as Feature)).toBe(featureKey(f));
+    expect(featureKey({ ...f, params: { ...f.params, height: 4 } } as Feature)).not.toBe(featureKey(f));
+  });
+
+  test('ids are short, readable and unique; names count up per type', () => {
+    const ids = new Set(Array.from({ length: 2000 }, () => newFeatureId()));
+    expect(ids.size).toBe(2000);
+    for (const id of [...ids].slice(0, 20)) expect(id).toMatch(/^f-[0-9a-z]{10}$/);
+    const existing = [
+      { type: 'box' as const, name: 'Box 2' },
+      { type: 'box' as const, name: 'Chamber' },
+      { type: 'cylinder' as const, name: 'Cylinder 7' },
+    ];
+    expect(nextFeatureName('box', existing)).toBe('Box 3');
+    expect(nextFeatureName('cylinder', existing)).toBe('Cylinder 8');
+    expect(nextFeatureName('box', [])).toBe('Box 1');
+  });
+});
+
+test.describe('workspace store: features', () => {
+  const ok = (key: string, maxX: number): BuildSummary => ({
+    id: '',
+    key,
+    state: 'ok',
+    volumeMm3: 1e9,
+    areaMm2: 6e6,
+    bounds: { min: [0, 0, 0], max: [maxX, 1000, 1000] },
+  });
+
+  function addBox(store: ReturnType<typeof createCadStore>, params: Record<string, number> = {}) {
+    store.getState().startDraft('box');
+    for (const [k, v] of Object.entries(params)) store.getState().setDraftParam(k, v);
+    const result = store.getState().commitDraft();
+    if (!result.ok) throw new Error(result.error);
+    return result.id;
+  }
+
+  test('creating a box: form first, then a named, selected feature waiting for its solid', () => {
+    const store = createCadStore({ compact: true });
+    store.getState().startDraft('box');
+    const s = store.getState();
+    expect(s.activeTool).toBe('box');
+    expect(s.draft?.params).toEqual({ ...FEATURE_INFO.box.defaults, x: 0 });
+    expect(s.panels.inspector).toBe(true);
+
+    store.getState().setDraftParam('length', 12000);
+    store.getState().setDraftParam('nonsense', 1);
+    const result = store.getState().commitDraft();
+    expect(result.ok).toBe(true);
+    const after = store.getState();
+    expect(after.features).toHaveLength(1);
+    expect(after.features[0]).toMatchObject({ name: 'Box 1', type: 'box', visible: true, params: { length: 12000 } });
+    expect(after.selection).toEqual({ kind: 'feature', id: after.features[0].id });
+    expect(after.featureStatus[after.features[0].id]).toEqual({ state: 'building', lastOk: undefined });
+    expect(after.draft).toBeNull();
+    expect(after.activeTool).toBe('select');
+    expect(after.fitPending).toBe(true);
+  });
+
+  test('a new feature is placed just past the model, not on top of it', () => {
+    const store = createCadStore();
+    const id = addBox(store);
+    const key = featureKey(store.getState().features[0]);
+    store.getState().applyBuild([{ ...ok(key, 12000), id }], [], []);
+    expect(placementX(store.getState().featureStatus)).toBe(12500);
+    store.getState().startDraft('box');
+    expect(store.getState().draft?.params.x).toBe(12500);
+    // A cylinder is placed by its centre: its radius is added so its side keeps the same 500 mm gap.
+    store.getState().startDraft('cylinder');
+    expect(store.getState().draft?.params.x).toBe(13000);
+    expect(13000 - FEATURE_INFO.cylinder.defaults.radius - 12000).toBe(500);
+  });
+
+  test('invalid edits are refused and leave the feature as it was', () => {
+    const store = createCadStore();
+    const id = addBox(store);
+    const before = store.getState().features[0];
+    const result = store.getState().updateFeatureParam(id, 'width', -5);
+    expect(result).toEqual({ ok: false, error: 'Width (Y) must be between 0.1 mm and 10,00,000 mm.' });
+    expect(store.getState().features[0]).toBe(before);
+    store.getState().startDraft('box');
+    store.getState().setDraftParam('height', 0);
+    expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'Height (Z) must be between 0.1 mm and 10,00,000 mm.' });
+  });
+
+  test('build results update status; stale ones are ignored; errors keep the last good solid', () => {
+    const store = createCadStore();
+    const id = addBox(store);
+    const key1 = featureKey(store.getState().features[0]);
+    store.getState().applyBuild([{ ...ok(key1, 2000), id }], [], []);
+    expect(store.getState().featureStatus[id]).toMatchObject({ state: 'ok', key: key1 });
+
+    store.getState().updateFeatureParam(id, 'length', 5000);
+    const key2 = featureKey(store.getState().features[0]);
+    expect(store.getState().featureStatus[id]).toMatchObject({ state: 'building', lastOk: { key: key1 } });
+
+    // A late reply for the old values must not overwrite the newer edit.
+    store.getState().applyBuild([{ ...ok(key1, 2000), id }], [], []);
+    expect(store.getState().featureStatus[id].state).toBe('building');
+
+    store.getState().applyBuild([{ id, key: key2, state: 'error', code: 'KERNEL_EXCEPTION', message: 'nope' }], [], []);
+    expect(store.getState().featureStatus[id]).toMatchObject({ state: 'error', message: 'nope', lastOk: { key: key1 } });
+  });
+
+  test('setting values back to what built restores the result without a rebuild', () => {
+    const store = createCadStore();
+    const id = addBox(store);
+    const key1 = featureKey(store.getState().features[0]);
+    store.getState().applyBuild([{ ...ok(key1, 2000), id }], [], []);
+    store.getState().updateFeatureParam(id, 'length', 5000);
+    store.getState().updateFeatureParam(id, 'length', FEATURE_INFO.box.defaults.length);
+    expect(store.getState().featureStatus[id].state).toBe('building');
+    store.getState().applyBuild([], [], [id]);
+    expect(store.getState().featureStatus[id]).toMatchObject({ state: 'ok', key: key1 });
+  });
+
+  test('rename, hide and delete', () => {
+    const store = createCadStore();
+    const id = addBox(store);
+    expect(store.getState().renameFeature(id, '   ')).toEqual({ ok: false, error: 'A feature needs a name.' });
+    expect(store.getState().renameFeature(id, '  Chamber A ').ok).toBe(true);
+    expect(store.getState().features[0].name).toBe('Chamber A');
+
+    store.getState().setFeatureVisible(id, false);
+    expect(store.getState().selection).toBeNull();
+    store.getState().select({ kind: 'feature', id });
+    expect(store.getState().selection).toBeNull();
+    store.getState().setFeatureVisible(id, true);
+    store.getState().select({ kind: 'feature', id });
+
+    store.getState().removeFeature(id);
+    expect(store.getState().features).toEqual([]);
+    expect(store.getState().featureStatus).toEqual({});
+    expect(store.getState().selection).toBeNull();
+  });
+
+  test('a model is limited to the most features KashForge handles', () => {
+    const store = createCadStore();
+    for (let i = 0; i < MAX_FEATURES; i++) addBox(store);
+    store.getState().startDraft('box');
+    const result = store.getState().commitDraft();
+    expect(result.ok).toBe(false);
+    expect(store.getState().features).toHaveLength(MAX_FEATURES);
   });
 });

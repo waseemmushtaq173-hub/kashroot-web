@@ -4,11 +4,13 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
 
 import { FeatureTree } from '@/features/cad/components/FeatureTree';
+import { LicencesDialog } from '@/features/cad/components/LicencesDialog';
 import { PropertiesPanel } from '@/features/cad/components/PropertiesPanel';
 import { SettingsPopover } from '@/features/cad/components/SettingsPopover';
 import { StatusBar } from '@/features/cad/components/StatusBar';
 import { Toolbar } from '@/features/cad/components/Toolbar';
 import { ViewButtons } from '@/features/cad/components/ViewButtons';
+import { KernelProvider } from '@/features/cad/engine/KernelProvider';
 import { CadStoreProvider, useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 
 // three.js, React Three Fiber and Drei arrive in their own chunk, after the panels are already usable.
@@ -37,7 +39,10 @@ function useShortcuts() {
       const s = api.getState();
       switch (e.key) {
         case 'Escape':
-          if (s.settingsOpen) s.setSettingsOpen(false);
+          // Closes the innermost thing first.
+          if (s.licencesOpen) s.setLicencesOpen(false);
+          else if (s.settingsOpen) s.setSettingsOpen(false);
+          else if (s.draft) s.cancelDraft();
           else s.select(null);
           break;
         case 'f':
@@ -71,6 +76,7 @@ function WorkspaceLayout() {
   const treeOpen = useCad((s) => s.panels.tree);
   const inspectorOpen = useCad((s) => s.panels.inspector);
   const settingsOpen = useCad((s) => s.settingsOpen);
+  const licencesOpen = useCad((s) => s.licencesOpen);
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-kr-neutral-50 text-ink">
@@ -93,6 +99,7 @@ function WorkspaceLayout() {
         {settingsOpen && <SettingsPopover />}
       </div>
       <StatusBar />
+      {licencesOpen && <LicencesDialog />}
     </div>
   );
 }
@@ -102,7 +109,9 @@ export function CadWorkspace() {
   const [compact] = useState(() => window.matchMedia(COMPACT_QUERY).matches);
   return (
     <CadStoreProvider options={{ compact }}>
-      <WorkspaceLayout />
+      <KernelProvider>
+        <WorkspaceLayout />
+      </KernelProvider>
     </CadStoreProvider>
   );
 }

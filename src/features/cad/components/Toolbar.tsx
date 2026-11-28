@@ -116,17 +116,19 @@ export function Toolbar() {
   const settingsOpen = useCad((s) => s.settingsOpen);
 
   const pressedOf = (id: ToolId): boolean | undefined => {
-    if (id === 'select') return activeTool === 'select';
+    if (id === 'select' || id === 'box' || id === 'cylinder') return activeTool === id;
     if (id === 'grid') return showGrid;
     if (id === 'axes') return showAxes;
     if (id === 'settings') return settingsOpen;
     return undefined;
   };
 
-  // Only phase 1 tools reach here: the rest are disabled buttons.
+  // Only tools of the current phase or earlier reach here: the rest are disabled buttons.
   const run = (id: ToolId) => {
     const s = api.getState();
-    if (id === 'fit') s.requestView({ kind: 'fit' });
+    if (id === 'select') s.cancelDraft();
+    else if (id === 'box' || id === 'cylinder') s.startDraft(id);
+    else if (id === 'fit') s.requestView({ kind: 'fit' });
     else if (id === 'grid') s.toggleGrid();
     else if (id === 'axes') s.toggleAxes();
     else if (id === 'settings') s.setSettingsOpen(!s.settingsOpen);
@@ -140,9 +142,10 @@ export function Toolbar() {
         </Link>
         {/* Hidden on tablets so every tool fits; the browser tab still names the page. */}
         <div className="hidden leading-tight min-[1180px]:block">
-          <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
-            Design Studio
-            <span className="rounded bg-forest-soft px-1 py-px text-[9px] tracking-normal text-forest">Beta</span>
+          {/* The product name keeps its own casing: KashForge, never KASHFORGE. */}
+          <p className="flex items-center gap-1.5 text-[13px] font-bold tracking-tight text-forest">
+            KashForge
+            <span className="rounded bg-forest-soft px-1 py-px text-[9px] font-semibold uppercase tracking-wider text-forest">Beta</span>
           </p>
           <h1 className="text-sm font-semibold text-ink">Untitled project</h1>
         </div>
