@@ -11,10 +11,12 @@
  *                       passage from the main door — drawn from above as
  *                       the owner types.
  */
-import { DoorOpen, Ruler, Store, Warehouse } from 'lucide-react';
+import { useState } from 'react';
+import { DoorOpen, Layers, Map as MapIcon, Ruler, Store, Warehouse } from 'lucide-react';
 
 import { Box, Choose, Problems, UnitSwitch, WallPicker } from '@/components/rental/owner/fields';
 import { StoreDrawing } from '@/components/rental/owner/StoreDrawing';
+import { firstStoreView, Preview3D } from '@/components/rental/owner/Preview3D';
 import { DOOR_KINDS, DOOR_KIND_TEXT, SPACE_DRAFT_FIELDS, SPACE_KEYS, SPACE_TEXT, getField, JK, JK_DISTRICTS, STATES, switchUnit, type DoorKind, type Issue, type Sides, type SpaceKey, type StoreDraft, type StoreModel } from '@/lib/coldStore';
 
 /** What every step gets from the wizard. */
@@ -164,7 +166,10 @@ function DoorKindPicker({ value, onChange }: { value: '' | DoorKind; onChange: (
   );
 }
 
-export function BuildingStep({ kit }: { kit: Kit }) {
+export function BuildingStep({ kit, listingId = 'new' }: { kit: Kit; listingId?: string }) {
+  // Beside the form: the live drawing or the live 3D, both rebuilt from what is typed, as it is typed.
+  const [view, setView] = useState<'drawing' | '3d'>(firstStoreView);
+  const [picked, setPicked] = useState<string | null>(null);
   const { draft } = kit;
   const u = draft.unit;
   const wall = draft.building.door.wall;
@@ -224,9 +229,22 @@ export function BuildingStep({ kit }: { kit: Kit }) {
         </fieldset>
         <SidesPicker value={draft.building.sides ?? ''} onChange={(v) => kit.set('building.sides', v)} issues={kit.issuesOf('building.sides')} />
       </div>
-      <section aria-label="Live drawing of the building" className="space-y-2 lg:sticky lg:top-4 lg:self-start">
-        <p className="text-sm font-semibold text-slate-800">Live drawing <span className="font-normal text-slate-600">— changes as you type</span></p>
-        <StoreDrawing model={kit.shown} title={draft.title.trim() || undefined} />
+      <section aria-label="Live drawing of the building" className="min-w-0 space-y-2 lg:sticky lg:top-4 lg:self-start">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-slate-800">Your store <span className="font-normal text-slate-600">— changes as you type</span></p>
+          <div role="tablist" aria-label="See your store" className="flex gap-1 rounded-2xl bg-ivory p-1 ring-1 ring-[#E8A317]/30">
+            {([['drawing', 'Drawing', MapIcon], ['3d', '3D view', Layers]] as const).map(([id, label, Icon]) => (
+              <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)} className={`inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-4 text-sm font-semibold ${view === id ? 'bg-forest text-white shadow' : 'text-forest-deep hover:bg-white'}`}>
+                <Icon className="h-4 w-4" aria-hidden /> {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {view === 'drawing' ? (
+          <StoreDrawing model={kit.shown} title={draft.title.trim() || undefined} />
+        ) : (
+          <Preview3D model={kit.shown} listingId={listingId} selected={picked} onPick={setPicked} />
+        )}
       </section>
     </div>
   );

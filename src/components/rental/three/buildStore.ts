@@ -471,12 +471,14 @@ export function chamberAccent(no: number) {
  * only the open chamber's walls (`open`, a chamber's index; below 0 when none is open — then every chamber is) cut away, the
  * others stay solid. In x-ray mode every wall turns glass at once, whatever the eye does.
  */
-export function faceWalls(kit: Kit, walls: Mesh[], eye: { x: number; z: number } | null, xray = false, open = -1) {
+export function faceWalls(kit: Kit, walls: Mesh[], eye: { x: number; z: number } | null, xray = false, open = -1, solid = false) {
   for (const m of walls) {
     const out = m.userData.out as { x: number; z: number } | undefined;
     const hall = m.userData.of === 'hall';
     let near = false;
-    if (xray) near = true;
+    // Solid (the map from above): every wall is its real insulated panel; the rooms are seen into from above, roofs off.
+    if (solid) near = false;
+    else if (xray) near = true;
     else if (eye && out && (hall || m.userData.of === 'wainscot' || open < 0 || m.userData.chamber === open)) {
       const c = m.userData.mid as { x: number; z: number };
       near = (eye.x - c.x) * out.x + (eye.z - c.z) * out.z > 0;

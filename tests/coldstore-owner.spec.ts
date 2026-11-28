@@ -102,7 +102,10 @@ for (const width of [1280, 390]) {
     // The owner sees exactly what was typed, and what fits by the measurements.
     await expect(page.getByText('480 bins + 3,000 crates')).toBeVisible();
     await expect(page.getByText(/By its size/)).toBeVisible();
-    // The owner's drawing is to scale: its length and width lines measure 40 m and 30 m on its own scale bar.
+    // The owner's drawing is to scale: its length and width lines measure 40 m and 30 m on its own scale bar. (On a wide screen
+    // the form opens on the live 3D beside it; the drawing is its other tab.)
+    const drawingTab = page.getByRole('tab', { name: 'Drawing' }).first();
+    if ((await drawingTab.count()) && (await drawingTab.getAttribute('aria-selected')) !== 'true') await drawingTab.click();
     const ownerSvg = page.locator('figure svg').filter({ has: page.locator('[data-scale-bar]') }).first();
     await expectDim(ownerSvg, 'length', 40);
     await expectDim(ownerSvg, 'width', 30);

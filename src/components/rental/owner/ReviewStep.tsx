@@ -10,7 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { Building2, Landmark, Layers, Map as MapIcon, Store, TriangleAlert, Warehouse } from 'lucide-react';
 
 import { floorText } from '@/components/rental/owner/ChamberSide';
-import { Preview3D } from '@/components/rental/owner/Preview3D';
+import { firstStoreView, Preview3D } from '@/components/rental/owner/Preview3D';
 import { buildingText, StoreDrawing } from '@/components/rental/owner/StoreDrawing';
 import { FOOT } from '@/lib/coldLayout';
 import { bankOf, nice, unitWord, type Issue, type StoreModel } from '@/lib/coldStore';
@@ -20,7 +20,7 @@ const WALL = { front: 'front', back: 'back', left: 'left', right: 'right' } as c
 const phone = (p: string | null) => (p ? `${p.slice(0, 5)} ${p.slice(5)}` : '');
 
 export function ReviewStep({ model, payout, listingId, warnings }: { model: StoreModel; payout: PayoutAccount | null | undefined; listingId: string; warnings: Issue[] }) {
-  const [view, setView] = useState<'drawing' | '3d'>('drawing');
+  const [view, setView] = useState<'drawing' | '3d'>(firstStoreView);
   const [selected, setSelected] = useState<string | null>(model.chambers[0]?.key ?? null);
   const s = model.store;
   const u = model.building?.unit ?? 'ft';

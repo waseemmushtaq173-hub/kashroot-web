@@ -313,6 +313,7 @@ export function ColdStoreExplorer({
   facilityName,
   facilityId,
   onBookNow,
+  initialView = 'drawing',
 }: {
   chambers: ColdChamber[];
   stateOf: (c: ColdChamber, slot: string) => Look;
@@ -343,8 +344,18 @@ export function ColdStoreExplorer({
   facilityId?: string;
   /** Book mode: "Book & pay now" on a chosen place in 3D goes on to confirming and paying. */
   onBookNow?: () => void;
+  /** The view it opens on: the booking window opens on the 3D stadium map (not on a phone that asked to save data). */
+  initialView?: ExplorerView;
 }) {
-  const [view, setView] = useState<ExplorerView>('drawing');
+  const [view, setView] = useState<ExplorerView>(() => {
+    if (initialView !== '3d') return initialView;
+    try {
+      const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+      return nav.connection?.saveData ? 'drawing' : '3d';
+    } catch {
+      return 'drawing';
+    }
+  });
   // While the drawing is looked at, the 3D code (and three.js) loads in the background, so the
   // 3D view opens at once when tapped — not on a phone that asked to save data.
   useEffect(() => {
