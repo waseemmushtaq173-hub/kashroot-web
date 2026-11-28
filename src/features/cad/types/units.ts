@@ -1,5 +1,5 @@
 /**
- * Lengths in Kashroot Design Studio.
+ * Lengths in KashForge.
  *
  * Every length in a document, a command and the geometry kernel is a plain
  * number of millimetres. Metres appear only where a person reads a result
@@ -29,6 +29,8 @@ export interface LengthRules {
   maxMm?: number;
   /** Zero is refused by default: a wall, a door or a chamber cannot be 0 mm. */
   allowZero?: boolean;
+  /** For coordinates rather than sizes. Pass a negative minMm with it. */
+  allowNegative?: boolean;
 }
 
 /** Round to the micrometre and turn -0 into 0, so nothing ever shows "-0 mm". */
@@ -63,10 +65,15 @@ function commasAreGrouping(integerPart: string): boolean {
 export function parseLength(input: string, rules: LengthRules = {}): LengthResult {
   const minMm = rules.minMm ?? DEFAULT_LENGTH_LIMITS.minMm;
   const maxMm = rules.maxMm ?? DEFAULT_LENGTH_LIMITS.maxMm;
-  const text = input.trim().toLowerCase().replace(GROUP_SPACES, '');
+  let text = input.trim().toLowerCase().replace(GROUP_SPACES, '');
 
   if (text.length === 0) return { ok: false, error: 'Enter a length, for example 12000 mm.' };
-  if (/^[-−]/.test(text)) return { ok: false, error: 'A length cannot be negative.' };
+  let sign = 1;
+  if (/^[-−]/.test(text)) {
+    if (!rules.allowNegative) return { ok: false, error: 'A length cannot be negative.' };
+    sign = -1;
+    text = text.slice(1);
+  }
 
   const unitMatch = UNIT_SUFFIX.exec(text);
   const unit: LengthUnit = unitMatch ? (unitMatch[1] as LengthUnit) : 'mm';
@@ -83,7 +90,7 @@ export function parseLength(input: string, rules: LengthRules = {}): LengthResul
   const value = Number(numberText.replace(/,/g, ''));
   if (!Number.isFinite(value)) return { ok: false, error: 'Enter a number, for example 12000 or 12 m.' };
 
-  const mm = roundMm(value * UNIT_TO_MM[unit]);
+  const mm = roundMm(sign * value * UNIT_TO_MM[unit]);
   if (mm === 0) {
     return rules.allowZero ? { ok: true, mm: 0 } : { ok: false, error: 'A length must be more than 0 mm.' };
   }
@@ -104,4 +111,18 @@ export function formatMm(mm: Millimetres, maxDecimals: number = LENGTH_DECIMALS)
 
 export function mmToM(mm: Millimetres): number {
   return mm / UNIT_TO_MM.m;
+}
+
+/** A volume given in mm³, in the unit a person reads most easily: m³ for rooms, litres for tanks, cm³ for small parts. */
+export function formatVolume(mm3: number): string {
+  const v = Math.abs(mm3);
+  if (v >= 1e9) return `${formatNumber(mm3 / 1e9)} m³`;
+  if (v >= 1e6) return `${formatNumber(mm3 / 1e6)} L`;
+  return `${formatNumber(mm3 / 1e3)} cm³`;
+}
+
+/** An area given in mm², in m² from one square metre up and in cm² below. */
+export function formatArea(mm2: number): string {
+  if (Math.abs(mm2) >= 1e6) return `${formatNumber(mm2 / 1e6)} m²`;
+  return `${formatNumber(mm2 / 1e2)} cm²`;
 }

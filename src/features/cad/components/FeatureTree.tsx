@@ -1,9 +1,10 @@
 'use client';
 
-import { ChevronDown, ChevronRight, Eye, EyeOff, Square } from 'lucide-react';
+import { AlertTriangle, Box, ChevronDown, ChevronRight, Cylinder, Eye, EyeOff, Loader2, Square, type LucideIcon } from 'lucide-react';
 
 import { PanelHeader } from '@/features/cad/components/PanelHeader';
 import { DATUM_PLANES } from '@/features/cad/datums';
+import type { FeatureType } from '@/features/cad/documents/features';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { cx } from '@/features/cad/utils/cx';
 
@@ -16,7 +17,69 @@ function VisibilityButton({ visible, name, onToggle }: { visible: boolean; name:
   );
 }
 
-/** The model tree: the origin's datum planes now, and every feature from phase 2 on. */
+const FEATURE_ICONS: Record<FeatureType, LucideIcon> = { box: Box, cylinder: Cylinder };
+
+function FeatureList() {
+  const api = useCadStoreApi();
+  const features = useCad((s) => s.features);
+  const status = useCad((s) => s.featureStatus);
+  const selection = useCad((s) => s.selection);
+  const hover = useCad((s) => s.hover);
+
+  if (features.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed border-forest-line px-3 py-3 text-xs text-ink-soft">
+        <p className="font-medium text-ink">No features yet.</p>
+        <p className="mt-1">Add a box or a cylinder from the toolbar. Sketch, extrude and revolve arrive in phase 4.</p>
+      </div>
+    );
+  }
+
+  return (
+    <ul className="space-y-px">
+      {features.map((feature) => {
+        const Icon = FEATURE_ICONS[feature.type];
+        const st = status[feature.id];
+        const selected = selection?.kind === 'feature' && selection.id === feature.id;
+        const hovered = hover?.kind === 'feature' && hover.id === feature.id;
+        return (
+          <li key={feature.id} className="flex items-center gap-1">
+            <button
+              type="button"
+              data-feature={feature.id}
+              aria-current={selected ? 'true' : undefined}
+              disabled={!feature.visible}
+              title={feature.visible ? `Select ${feature.name}` : `${feature.name} is hidden. Show it to select it.`}
+              onClick={() => api.getState().select({ kind: 'feature', id: feature.id })}
+              onMouseEnter={() => feature.visible && api.getState().setHover({ kind: 'feature', id: feature.id })}
+              onMouseLeave={() => {
+                const { hover: h, setHover } = api.getState();
+                if (h?.kind === 'feature' && h.id === feature.id) setHover(null);
+              }}
+              className={cx(
+                'flex min-w-0 flex-1 items-center gap-2 rounded px-1.5 py-1 text-left',
+                selected ? 'bg-forest text-white' : hovered ? 'bg-forest-soft text-ink' : 'text-ink hover:bg-forest-soft',
+                !feature.visible && 'cursor-default text-ink-soft/60 hover:bg-transparent',
+              )}
+            >
+              <Icon className={cx('h-3.5 w-3.5 shrink-0', selected ? 'text-white' : 'text-ink-soft')} aria-hidden />
+              <span className="flex-1 truncate">{feature.name}</span>
+              {st?.state === 'building' && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-label="Building" />}
+              {st?.state === 'error' && (
+                <span title={st.message} className="shrink-0">
+                  <AlertTriangle className={cx('h-3.5 w-3.5', selected ? 'text-white' : 'text-red-600')} aria-label={`Error: ${st.message}`} />
+                </span>
+              )}
+            </button>
+            <VisibilityButton visible={feature.visible} name={feature.name} onToggle={() => api.getState().setFeatureVisible(feature.id, !feature.visible)} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The model tree: the origin's datum planes, then the model's features in the order they were made. */
 export function FeatureTree() {
   const api = useCadStoreApi();
   const visible = useCad((s) => s.datumVisible);
@@ -84,10 +147,7 @@ export function FeatureTree() {
           <h3 id="cad-features-heading" className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-ink-soft">
             Features
           </h3>
-          <div className="rounded-md border border-dashed border-forest-line px-3 py-3 text-xs text-ink-soft">
-            <p className="font-medium text-ink">No features yet.</p>
-            <p className="mt-1">Box and cylinder arrive in phase 2. Sketch, extrude and revolve arrive in phase 4.</p>
-          </div>
+          <FeatureList />
         </section>
       </div>
     </nav>

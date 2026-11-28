@@ -1,5 +1,5 @@
 /**
- * Design Studio in a real browser: /studio/cad opens, draws its 3D view,
+ * KashForge in a real browser: /studio/cad opens, draws its 3D view,
  * selects planes from the tree and from the view, snaps the pointer reading
  * to the grid, checks typed lengths, and labels unbuilt tools honestly.
  * Needs the site running (KR_BASE_URL, default http://localhost:3000).
@@ -37,26 +37,117 @@ async function readCursor(page: Page): Promise<{ x: number; y: number } | null> 
   return m ? { x: Number(m[1].replace(/,/g, '')), y: Number(m[2].replace(/,/g, '')) } : null;
 }
 
-test.describe('Design Studio workspace', () => {
+test.describe('KashForge workspace', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
   test('opens with a 3D view, and tools from later phases are disabled with their phase', async ({ page }) => {
     const errors = watchErrors(page);
     await openStudio(page);
-    await expect(page).toHaveTitle(/Design Studio/);
+    await expect(page).toHaveTitle(/KashForge/);
     await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible();
 
-    for (const id of ['select', 'fit', 'grid', 'axes', 'settings']) {
+    for (const id of ['select', 'box', 'cylinder', 'fit', 'grid', 'axes', 'settings']) {
       await expect(page.locator(`[data-tool="${id}"]`), id).toBeEnabled();
     }
-    const later: [string, number][] = [['box', 2], ['cylinder', 2], ['new', 3], ['undo', 3], ['redo', 3], ['sketch', 4], ['extrude', 4], ['revolve', 4], ['union', 4], ['cut', 4], ['intersect', 4], ['measure', 4], ['open', 6], ['save', 6], ['export', 6]];
+    const later: [string, number][] = [['new', 3], ['undo', 3], ['redo', 3], ['sketch', 4], ['extrude', 4], ['revolve', 4], ['union', 4], ['cut', 4], ['intersect', 4], ['measure', 4], ['open', 6], ['save', 6], ['export', 6]];
     for (const [id, phase] of later) {
       const button = page.locator(`[data-tool="${id}"]`);
       await expect(button, id).toBeDisabled();
       await expect(button, id).toHaveAttribute('aria-label', new RegExp(`arrives in phase ${phase}$`));
     }
-    await expect(page.getByText('Geometry kernel: not loaded (phase 2)')).toBeVisible();
     expect(errors).toEqual([]);
+  });
+
+  test('OpenCASCADE loads in its worker while pages keep the strict security policy', async ({ page }) => {
+    const errors = watchErrors(page);
+    const response = await page.goto('/studio/cad');
+    const pagePolicy = response?.headers()['content-security-policy'] ?? '';
+    expect(pagePolicy).toContain("script-src 'self'");
+    expect(pagePolicy).not.toContain('unsafe-eval');
+    expect(pagePolicy).not.toContain('wasm-unsafe-eval');
+
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    const workerUrl = page.workers().map((w) => w.url()).find((u) => /turbopack-worker-/.test(u));
+    expect(workerUrl, 'geometry worker').toBeTruthy();
+    const workerPolicy = (await page.request.get(workerUrl!.split('#')[0])).headers()['content-security-policy'];
+    expect(workerPolicy).toBe("default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'");
+    expect(errors).toEqual([]);
+  });
+
+  test('creates a 12 × 8 × 5 m chamber as a real solid, then edits it', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await page.locator('[data-tool="box"]').click();
+    const form = page.getByRole('form', { name: 'New box' });
+    await expect(form).toBeVisible();
+
+    await form.getByLabel('Length (X)').fill('12 m');
+    await form.getByLabel('Width (Y)').fill('8000');
+    await form.getByLabel('Height (Z)').fill('5,000');
+    await form.getByRole('button', { name: 'Create box' }).click();
+
+    const tree = page.getByRole('navigation', { name: 'Model tree' });
+    await expect(tree.getByRole('button', { name: 'Box 1', exact: true })).toHaveAttribute('aria-current', 'true');
+    const measurements = page.getByRole('region', { name: 'Measurements' });
+    await expect(measurements).toContainText('480 m³', { timeout: 60_000 });
+    await expect(measurements).toContainText('392 m²');
+    await expect(measurements).toContainText('12,000 × 8,000 × 5,000 mm');
+
+    const height = page.getByRole('complementary', { name: 'Properties' }).getByLabel('Height (Z)');
+    await height.fill('6000');
+    await height.press('Enter');
+    await expect(measurements).toContainText('576 m³', { timeout: 30_000 });
+    expect(errors).toEqual([]);
+  });
+
+  test('the create form refuses bad sizes; a cylinder is picked in the view; delete asks first', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+
+    await page.locator('[data-tool="cylinder"]').click();
+    const form = page.getByRole('form', { name: 'New cylinder' });
+    const radius = form.getByLabel('Radius');
+    await radius.fill('0');
+    await radius.press('Tab');
+    await expect(form.getByRole('alert')).toContainText('more than 0 mm');
+    await expect(form.getByRole('button', { name: 'Create cylinder' })).toBeDisabled();
+    await radius.fill('500');
+    await radius.press('Tab');
+    await expect(form.getByRole('button', { name: 'Create cylinder' })).toBeEnabled();
+    await form.getByRole('button', { name: 'Create cylinder' }).click();
+    await expect(page.getByRole('region', { name: 'Measurements' })).toContainText('785.398 L', { timeout: 60_000 });
+
+    // Hide the origin planes so the only thing at the centre of the view is the cylinder.
+    await page.getByRole('button', { name: 'Hide all origin planes' }).click();
+    const sky = await viewPoint(page, 0, -330);
+    await page.mouse.click(sky.x, sky.y);
+    await expect(page.getByText('Selected: nothing')).toBeVisible();
+    const centre = await viewPoint(page, 0, 0);
+    await page.mouse.click(centre.x, centre.y);
+    await expect(page.getByText('Selected: Cylinder 1')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Delete cylinder…' }).click();
+    await page.getByRole('group', { name: 'Confirm delete' }).getByRole('button', { name: 'Delete' }).click();
+    await expect(page.getByText('No features yet.')).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test('the licence notice names OpenCASCADE, its licence, its source and the kernel file', async ({ page }) => {
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    await page.getByRole('button', { name: 'Licences' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Open-source software in KashForge' });
+    await expect(dialog).toContainText('GNU Lesser General Public License version 2.1');
+    await expect(dialog).toContainText('© 2023 QuaroTech Sàrl');
+    for (const name of ['GNU LGPL 2.1', 'Open CASCADE exception', 'MIT licence', 'replicad_single.wasm']) {
+      const href = await dialog.getByRole('link', { name }).getAttribute('href');
+      const res = await page.request.get(href!);
+      expect(res.status(), name).toBe(200);
+    }
+    await expect(dialog.getByRole('link', { name: 'replicad v1.2.1' })).toHaveAttribute('href', /5e4ad9bb5a35bb9ae0571e91c25fa1897ba0570c\/packages\/replicad-opencascadejs$/);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
   });
 
   test('selects a plane from the model tree, and a click on empty space clears it', async ({ page }) => {
@@ -178,7 +269,7 @@ test.describe('Design Studio workspace', () => {
   });
 });
 
-test.describe('Design Studio on a phone', () => {
+test.describe('KashForge on a phone', () => {
   test.use({ viewport: { width: 400, height: 820 } });
 
   test('panels start closed and open over the 3D view', async ({ page }) => {
@@ -195,14 +286,14 @@ test.describe('Design Studio on a phone', () => {
   });
 });
 
-test('the existing /studio designer still opens, and links to Design Studio', async ({ page }) => {
+test('the existing /studio designer still opens, and links to KashForge', async ({ page }) => {
   const errors = watchErrors(page);
   const response = await page.goto('/studio');
   expect(response?.status()).toBe(200);
   await expect(page.getByText(/Enter validated dimensions/)).toBeVisible({ timeout: 60_000 });
   expect(errors.filter((e) => e.startsWith('pageerror'))).toEqual([]);
 
-  await page.getByRole('link', { name: /Open Design Studio/ }).click();
+  await page.getByRole('link', { name: /Open KashForge/ }).click();
   await expect(page).toHaveURL(/\/studio\/cad$/);
   await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible({ timeout: 60_000 });
 });

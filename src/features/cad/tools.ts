@@ -6,7 +6,7 @@
  * phase's tools are implemented and tested.
  */
 
-export const CURRENT_PHASE = 1;
+export const CURRENT_PHASE = 2;
 
 export type ToolId =
   | 'new'

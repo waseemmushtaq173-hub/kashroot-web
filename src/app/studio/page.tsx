@@ -240,10 +240,10 @@ export default function StudioPage() {
         className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200 transition hover:ring-forest"
       >
         <span>
-          <span className="block text-sm font-semibold text-slate-800">New: Kashroot Design Studio (beta)</span>
+          <span className="block text-sm font-semibold text-slate-800">New: KashForge (beta)</span>
           <span className="block text-sm text-slate-600">A 3D CAD workspace for cold stores and farm buildings. Early version: more tools arrive with each release.</span>
         </span>
-        <span className="text-sm font-semibold text-forest">Open Design Studio →</span>
+        <span className="text-sm font-semibold text-forest">Open KashForge →</span>
       </Link>
       <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
         {/* ── Sidebar: Form & Controls ───────────────────────── */}

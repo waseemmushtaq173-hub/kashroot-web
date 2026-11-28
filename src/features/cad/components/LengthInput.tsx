@@ -12,6 +12,8 @@ interface Props {
   onCommit: (mm: Millimetres) => void;
   rules?: LengthRules;
   hint?: string;
+  /** Told whenever the field turns invalid (a typed value was refused) or valid again. */
+  onValidityChange?: (valid: boolean) => void;
 }
 
 /**
@@ -19,11 +21,16 @@ interface Props {
  * "250 cm"; the value is applied on Enter or when the field loses focus, and
  * only if it passes the checks. Escape puts the last good value back.
  */
-export function LengthInput({ id, label, valueMm, onCommit, rules, hint }: Props) {
+export function LengthInput({ id, label, valueMm, onCommit, rules, hint, onValidityChange }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setErrorState] = useState<string | null>(null);
   const shown = draft ?? formatNumber(valueMm);
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+
+  const setError = (message: string | null) => {
+    setErrorState(message);
+    onValidityChange?.(message === null);
+  };
 
   const commit = () => {
     if (draft === null) return;
@@ -54,7 +61,7 @@ export function LengthInput({ id, label, valueMm, onCommit, rules, hint }: Props
           aria-describedby={describedBy}
           onChange={(e) => {
             setDraft(e.target.value);
-            setError(null);
+            if (error !== null) setError(null);
           }}
           onBlur={commit}
           onKeyDown={(e) => {

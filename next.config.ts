@@ -47,6 +47,23 @@ const CSP = [
   ...(dev ? [] : ['upgrade-insecure-requests']),
 ].join('; ');
 
+/**
+ * Background workers run under the policy sent with their own script, not
+ * the page's. Turbopack starts every worker from a turbopack-worker-*.js
+ * bootstrap, and only workers load those files. KashForge's geometry
+ * worker runs OpenCASCADE (WebAssembly), whose embind layer builds its
+ * function wrappers with new Function(); both need eval rights. They are
+ * granted to worker bootstraps only: pages keep the strict policy above, and
+ * a worker has no access to the page, its forms or its storage.
+ */
+const WORKER_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+].join('; ');
+
 const nextConfig: NextConfig = {
   // When this version was built: Admin → Security counts "since the last fix" from it.
   env: {
@@ -89,6 +106,11 @@ const nextConfig: NextConfig = {
           { key: 'X-DNS-Prefetch-Control', value: 'off' },
           { key: 'Origin-Agent-Cluster', value: '?1' },
         ],
+      },
+      // Worker bootstraps only (see WORKER_CSP). Listed last so it replaces the page policy for these files.
+      {
+        source: '/_next/static/chunks/:file(turbopack-worker-[^/]+\\.js)',
+        headers: [{ key: 'Content-Security-Policy', value: WORKER_CSP }],
       },
     ];
   },

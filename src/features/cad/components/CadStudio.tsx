@@ -10,7 +10,7 @@ const CadWorkspace = dynamic(() => import('@/features/cad/components/CadWorkspac
   ssr: false,
   loading: () => (
     <div className="flex h-[100dvh] items-center justify-center bg-kr-neutral-50" role="status">
-      <p className="text-sm text-ink-soft">Opening Design Studio…</p>
+      <p className="text-sm text-ink-soft">Opening KashForge…</p>
     </div>
   ),
 });

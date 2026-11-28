@@ -1,11 +1,11 @@
 /**
- * Design Studio lengths: what people type becomes a checked millimetre value,
+ * KashForge lengths: what people type becomes a checked millimetre value,
  * and values print back the way they were typed. Pure: no browser.
  * Run: npx playwright test tests/cad-units.spec.ts
  */
 import { expect, test } from '@playwright/test';
 
-import { formatMm, formatNumber, parseLength, roundMm, type LengthRules } from '@/features/cad/types/units';
+import { formatArea, formatMm, formatNumber, formatVolume, parseLength, roundMm, type LengthRules } from '@/features/cad/types/units';
 import { GRID_LIMITS } from '@/features/cad/utils/grid';
 
 function accepts(input: string, mm: number, rules?: LengthRules) {
@@ -97,5 +97,30 @@ test.describe('formatting', () => {
     for (const mm of [1, 12.5, 12000, 120000, 999999.999]) {
       expect(parseLength(formatNumber(mm)), String(mm)).toEqual({ ok: true, mm });
     }
+  });
+});
+
+test.describe('coordinates, volumes and areas', () => {
+  const POSITION = { minMm: -1_000_000, maxMm: 1_000_000, allowZero: true, allowNegative: true };
+
+  test('coordinates may be negative or zero when a field allows it', () => {
+    accepts('-1500', -1500, POSITION);
+    accepts('-1.5 m', -1500, POSITION);
+    accepts('−2 m', -2000, POSITION);
+    accepts('0', 0, POSITION);
+    refuses('-2,000,000', /at least -10,00,000 mm/, POSITION);
+    refuses('-', /Enter a number/, POSITION);
+    refuses('-5', /negative/);
+  });
+
+  test('volumes read in m³, litres or cm³', () => {
+    expect(formatVolume(480e9)).toBe('480 m³');
+    expect(formatVolume(Math.PI * 500 ** 2 * 1000)).toBe('785.398 L');
+    expect(formatVolume(1234)).toBe('1.234 cm³');
+  });
+
+  test('areas read in m² or cm²', () => {
+    expect(formatArea(392e6)).toBe('392 m²');
+    expect(formatArea(5000)).toBe('50 cm²');
   });
 });

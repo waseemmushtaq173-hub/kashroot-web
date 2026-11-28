@@ -8,14 +8,15 @@ import { useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { CameraRig } from '@/features/cad/viewport/CameraRig';
 import { CursorTracker } from '@/features/cad/viewport/CursorTracker';
 import { DatumPlanes } from '@/features/cad/viewport/DatumPlanes';
+import { FeatureMeshes } from '@/features/cad/viewport/FeatureMeshes';
 import { OriginAxes } from '@/features/cad/viewport/OriginAxes';
 import { SceneGrid } from '@/features/cad/viewport/SceneGrid';
 import { CLICK_TOLERANCE_PX, FIT_ROOT_NAME, VIEWPORT_COLORS } from '@/features/cad/viewport/theme';
 import { ViewportGuard } from '@/features/cad/viewport/ViewportGuard';
 
 /**
- * The 3D view. It draws what it is given and moves the camera; it never
- * computes model geometry.
+ * The 3D view. It draws the meshes the geometry worker sends and moves the
+ * camera; it never computes model geometry.
  *
  * Z is up and one unit is one millimetre. Rendering runs on demand: a frame is
  * drawn only when something changes, which keeps laptops cool and phones
@@ -47,10 +48,15 @@ export default function Viewport() {
           }}
         >
           <color attach="background" args={[VIEWPORT_COLORS.background]} />
+          {/* Sky from +Z (three.js lights assume Y-up unless placed), a key light and a fill light. */}
+          <hemisphereLight position={[0, 0, 1]} args={['#ffffff', '#c9ccda', 1.1]} />
+          <directionalLight position={[3, -5, 8]} intensity={1.3} />
+          <directionalLight position={[-4, 3, 2]} intensity={0.45} />
           <SceneGrid />
           <OriginAxes />
           <group name={FIT_ROOT_NAME}>
             <DatumPlanes />
+            <FeatureMeshes />
           </group>
           <OrbitControls makeDefault enableDamping={false} zoomToCursor screenSpacePanning />
           <CameraRig />
