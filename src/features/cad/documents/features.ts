@@ -11,9 +11,10 @@
  */
 import { z } from 'zod';
 
+import { sketchProblem } from '@/features/cad/documents/sketch';
 import { formatMm, type LengthRules } from '@/features/cad/types/units';
 
-export const FEATURE_TYPES = ['box', 'cylinder', 'boolean', 'shell', 'transform'] as const;
+export const FEATURE_TYPES = ['box', 'cylinder', 'sketch', 'extrude', 'revolve', 'boolean', 'shell', 'transform'] as const;
 export type FeatureType = (typeof FEATURE_TYPES)[number];
 export type PrimitiveType = 'box' | 'cylinder';
 
@@ -28,6 +29,25 @@ export const THICKNESS_LIMITS = { minMm: 0.1, maxMm: 100_000 } as const satisfie
 
 /** Rotation: one full turn either way. */
 export const ANGLE_LIMITS = { minDeg: -360, maxDeg: 360 } as const;
+
+/** Revolve: from 1° to a full turn. */
+export const TURN_LIMITS = { minDeg: 1, maxDeg: 360 } as const;
+
+/** Corner radius of a sketch rectangle: 0 means square corners. */
+export const CORNER_LIMITS = { minMm: 0, maxMm: 1_000_000, allowZero: true } as const satisfies LengthRules;
+
+/** Polygon sketches: 3 to 64 corners. */
+export const MIN_POLYGON_CORNERS = 3;
+export const MAX_POLYGON_CORNERS = 64;
+
+export const SKETCH_PLANES = ['XY', 'XZ', 'YZ'] as const;
+export type SketchPlane = (typeof SKETCH_PLANES)[number];
+export const SKETCH_PROFILES = ['rectangle', 'circle', 'polygon'] as const;
+export type SketchProfile = (typeof SKETCH_PROFILES)[number];
+export const EXTRUDE_DIRECTIONS = ['normal', 'reverse', 'both'] as const;
+export type ExtrudeDirection = (typeof EXTRUDE_DIRECTIONS)[number];
+export const REVOLVE_AXES = ['u', 'v'] as const;
+export type RevolveAxis = (typeof REVOLVE_AXES)[number];
 
 /** The most features one model holds for now. A cold-store layout needs far fewer. */
 export const MAX_FEATURES = 500;
@@ -46,10 +66,23 @@ const size = z.number().min(SIZE_LIMITS.minMm).max(SIZE_LIMITS.maxMm);
 const position = z.number().min(POSITION_LIMITS.minMm).max(POSITION_LIMITS.maxMm);
 const thickness = z.number().min(THICKNESS_LIMITS.minMm).max(THICKNESS_LIMITS.maxMm);
 const angle = z.number().min(ANGLE_LIMITS.minDeg).max(ANGLE_LIMITS.maxDeg);
+const turn = z.number().min(TURN_LIMITS.minDeg).max(TURN_LIMITS.maxDeg);
+const corner = z.number().min(CORNER_LIMITS.minMm).max(CORNER_LIMITS.maxMm);
 const ref = z.string().min(1).max(64);
 
 export const BoxParamsSchema = z.strictObject({ length: size, width: size, height: size, x: position, y: position, z: position });
 export const CylinderParamsSchema = z.strictObject({ radius: size, height: size, x: position, y: position, z: position });
+const sketchBase = { plane: z.enum(SKETCH_PLANES), offset: position };
+
+/** A closed 2D profile on a datum plane. (u, v) are the plane's own axes; see documents/sketch.ts. */
+export const SketchParamsSchema = z.discriminatedUnion('profile', [
+  z.strictObject({ ...sketchBase, profile: z.literal('rectangle'), u: position, v: position, width: size, height: size, cornerRadius: corner }),
+  z.strictObject({ ...sketchBase, profile: z.literal('circle'), u: position, v: position, radius: size }),
+  /** Corners as a flat list: u1, v1, u2, v2, … */
+  z.strictObject({ ...sketchBase, profile: z.literal('polygon'), points: z.array(position).min(MIN_POLYGON_CORNERS * 2).max(MAX_POLYGON_CORNERS * 2) }),
+]);
+export const ExtrudeParamsSchema = z.strictObject({ target: ref, distance: size, direction: z.enum(EXTRUDE_DIRECTIONS) });
+export const RevolveParamsSchema = z.strictObject({ target: ref, axis: z.enum(REVOLVE_AXES), angle: turn });
 export const BooleanParamsSchema = z.strictObject({ op: z.enum(BOOLEAN_OPS), target: ref, tools: z.array(ref).min(1).max(MAX_TOOLS) });
 export const ShellParamsSchema = z.strictObject({ target: ref, thickness, open: z.enum(OPEN_SIDES) });
 export const TransformParamsSchema = z.strictObject({ target: ref, dx: position, dy: position, dz: position, rotateZ: angle });
@@ -57,6 +90,9 @@ export const TransformParamsSchema = z.strictObject({ target: ref, dx: position,
 export const PARAMS_SCHEMAS = {
   box: BoxParamsSchema,
   cylinder: CylinderParamsSchema,
+  sketch: SketchParamsSchema,
+  extrude: ExtrudeParamsSchema,
+  revolve: RevolveParamsSchema,
   boolean: BooleanParamsSchema,
   shell: ShellParamsSchema,
   transform: TransformParamsSchema,
@@ -64,6 +100,9 @@ export const PARAMS_SCHEMAS = {
 
 export type BoxParams = z.infer<typeof BoxParamsSchema>;
 export type CylinderParams = z.infer<typeof CylinderParamsSchema>;
+export type SketchParams = z.infer<typeof SketchParamsSchema>;
+export type ExtrudeParams = z.infer<typeof ExtrudeParamsSchema>;
+export type RevolveParams = z.infer<typeof RevolveParamsSchema>;
 export type BooleanParams = z.infer<typeof BooleanParamsSchema>;
 export type ShellParams = z.infer<typeof ShellParamsSchema>;
 export type TransformParams = z.infer<typeof TransformParamsSchema>;
@@ -79,6 +118,9 @@ const common = {
 export const FeatureSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...common, type: z.literal('box'), params: BoxParamsSchema }),
   z.strictObject({ ...common, type: z.literal('cylinder'), params: CylinderParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('sketch'), params: SketchParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('extrude'), params: ExtrudeParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('revolve'), params: RevolveParamsSchema }),
   z.strictObject({ ...common, type: z.literal('boolean'), params: BooleanParamsSchema }),
   z.strictObject({ ...common, type: z.literal('shell'), params: ShellParamsSchema }),
   z.strictObject({ ...common, type: z.literal('transform'), params: TransformParamsSchema }),
@@ -87,18 +129,21 @@ export const FeatureSchema = z.discriminatedUnion('type', [
 export type Feature = z.infer<typeof FeatureSchema>;
 export type BoxFeature = Extract<Feature, { type: 'box' }>;
 export type CylinderFeature = Extract<Feature, { type: 'cylinder' }>;
+export type SketchFeature = Extract<Feature, { type: 'sketch' }>;
+export type ExtrudeFeature = Extract<Feature, { type: 'extrude' }>;
+export type RevolveFeature = Extract<Feature, { type: 'revolve' }>;
 export type BooleanFeature = Extract<Feature, { type: 'boolean' }>;
 export type ShellFeature = Extract<Feature, { type: 'shell' }>;
 export type TransformFeature = Extract<Feature, { type: 'transform' }>;
 
-/** Parameters while a form is open: numbers, ids, or lists of ids. */
-export type ParamValue = number | string | string[];
+/** Parameters while a form is open: numbers, ids, lists of ids, or a polygon's flat list of corner coordinates. */
+export type ParamValue = number | string | string[] | number[];
 export type ParamRecord = Record<string, ParamValue>;
 
 export interface ParamField {
   key: string;
   label: string;
-  kind: 'size' | 'position' | 'thickness' | 'angle';
+  kind: 'size' | 'position' | 'thickness' | 'angle' | 'turn' | 'corner';
 }
 
 export interface FeatureInfo {
@@ -153,6 +198,32 @@ export const FEATURE_INFO: Record<FeatureType, FeatureInfo> = {
     defaults: { radius: 500, height: 1000, x: 0, y: 0, z: 0 },
     hint: 'The centre of the base circle. The cylinder stands upright along +Z.',
   },
+  sketch: {
+    label: 'Sketch',
+    fields: [
+      { key: 'offset', label: 'Plane position', kind: 'position' },
+      { key: 'u', label: 'U', kind: 'position' },
+      { key: 'v', label: 'V', kind: 'position' },
+      { key: 'width', label: 'Width (along U)', kind: 'size' },
+      { key: 'height', label: 'Height (along V)', kind: 'size' },
+      { key: 'cornerRadius', label: 'Corner radius', kind: 'corner' },
+      { key: 'radius', label: 'Radius', kind: 'size' },
+    ],
+    defaults: { plane: 'XY', offset: 0, profile: 'rectangle', u: 0, v: 0, width: 2000, height: 1000, cornerRadius: 0 },
+    hint: 'A closed outline on a datum plane, sized by typed values. Geometric constraints (parallel, tangent, equal) are not available: OpenCASCADE has no sketch solver.',
+  },
+  extrude: {
+    label: 'Extrude',
+    fields: [{ key: 'distance', label: 'Distance', kind: 'size' }],
+    defaults: { target: '', distance: 1000, direction: 'normal' },
+    hint: 'Pushes a sketch straight out into a solid. The sketch becomes part of it: edit the sketch and the solid follows.',
+  },
+  revolve: {
+    label: 'Revolve',
+    fields: [{ key: 'angle', label: 'Angle', kind: 'turn' }],
+    defaults: { target: '', axis: 'v', angle: 360 },
+    hint: 'Spins a sketch about one of its plane\'s axes into a solid: tanks, domes, funnels. The whole outline must lie on one side of the axis.',
+  },
   boolean: {
     label: 'Boolean',
     fields: [],
@@ -188,25 +259,30 @@ export type ParamsResult = { ok: true; params: ParamRecord } | { ok: false; erro
 
 function fieldRange(field: ParamField): string {
   if (field.kind === 'angle') return `${ANGLE_LIMITS.minDeg}° and ${ANGLE_LIMITS.maxDeg}°`;
-  const limits = field.kind === 'size' ? SIZE_LIMITS : field.kind === 'thickness' ? THICKNESS_LIMITS : POSITION_LIMITS;
+  if (field.kind === 'turn') return `${TURN_LIMITS.minDeg}° and ${TURN_LIMITS.maxDeg}°`;
+  const limits = field.kind === 'size' ? SIZE_LIMITS : field.kind === 'thickness' ? THICKNESS_LIMITS : field.kind === 'corner' ? CORNER_LIMITS : POSITION_LIMITS;
   return `${formatMm(limits.minMm)} and ${formatMm(limits.maxMm)}`;
 }
 
 /** Check a full parameter set for a feature type, naming what is wrong in words. */
 export function validateParams(type: FeatureType, params: Record<string, unknown>): ParamsResult {
   const result = PARAMS_SCHEMAS[type].safeParse(params);
-  if (result.success) return { ok: true, params: result.data as ParamRecord };
+  if (result.success) {
+    const problem = type === 'sketch' ? sketchProblem(result.data as SketchParams) : null;
+    return problem ? { ok: false, error: problem } : { ok: true, params: result.data as ParamRecord };
+  }
   const issue = result.error.issues[0];
   const key = String(issue?.path[0] ?? '');
   const field = FEATURE_INFO[type].fields.find((f) => f.key === key);
   if (field) return { ok: false, error: `${field.label} must be between ${fieldRange(field)}.` };
-  if (key === 'target') return { ok: false, error: 'Pick the solid to work on.' };
   if (key === 'tools') {
     return issue?.code === 'too_big'
       ? { ok: false, error: `Pick at most ${MAX_TOOLS} tool solids at a time.` }
       : { ok: false, error: 'Pick at least one tool solid.' };
   }
-  if (key === 'op' || key === 'open') return { ok: false, error: 'Choose one of the listed options.' };
+  if (key === 'points') return { ok: false, error: `A polygon needs ${MIN_POLYGON_CORNERS} to ${MAX_POLYGON_CORNERS} corners, each within ${formatMm(POSITION_LIMITS.maxMm)} of the origin.` };
+  if (key === 'target') return { ok: false, error: type === 'extrude' || type === 'revolve' ? 'Pick the sketch to use.' : 'Pick the solid to work on.' };
+  if (['op', 'open', 'plane', 'profile', 'direction', 'axis'].includes(key)) return { ok: false, error: 'Choose one of the listed options.' };
   return { ok: false, error: `These ${FEATURE_INFO[type].label.toLowerCase()} settings are not valid.` };
 }
 

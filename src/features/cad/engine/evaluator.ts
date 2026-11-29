@@ -12,11 +12,11 @@
  * instead of quietly using stale geometry. Every OpenCASCADE object it
  * drops is deleted, because the kernel's memory is not garbage-collected.
  */
-import type { Shape3D } from 'replicad';
+import type { AnyShape, Face, Shape3D } from 'replicad';
 
 import { FeatureSchema, featureKey, type Feature } from '@/features/cad/documents/features';
 import { featureInputs } from '@/features/cad/documents/graph';
-import { describeKernelError, type KernelError } from '@/features/cad/engine/errors';
+import { OperationError, describeKernelError, type KernelError } from '@/features/cad/engine/errors';
 import { isValidShape, makeFeatureShape, meshShape, meshTolerances, shapeBounds, type Kernel } from '@/features/cad/engine/geometry';
 import type { BuiltEvent, FeatureResult } from '@/features/cad/engine/protocol';
 import { formatMm } from '@/features/cad/types/units';
@@ -24,7 +24,8 @@ import { formatMm } from '@/features/cad/types/units';
 interface CacheEntry {
   /** Own key plus the keys of every input, all the way down. */
   fullKey: string;
-  shape: Shape3D;
+  /** A solid, or a face for a sketch. */
+  shape: AnyShape;
 }
 
 /** Turn a raw kernel failure into advice that fits the operation. */
@@ -72,6 +73,7 @@ export class Evaluator {
     }
 
     const names = new Map(features.map((f) => [f.id, f.name]));
+    const byId = new Map(features.map((f) => [f.id, f]));
     const fullKeys = new Map<string, string>();
     const failed = new Set<string>();
 
@@ -100,14 +102,14 @@ export class Evaluator {
         unchanged.push(feature.id);
         continue;
       }
-      const result = this.buildOne(feature, key, fullKey);
+      const result = this.buildOne(feature, key, fullKey, byId);
       if (result.state === 'error') failed.add(feature.id);
       results.push(result);
     }
     return { results, unchanged, removed };
   }
 
-  private buildOne(input: Feature, key: string, fullKey: string): FeatureResult {
+  private buildOne(input: Feature, key: string, fullKey: string, byId: ReadonlyMap<string, Feature>): FeatureResult {
     // Checked again here: the worker never trusts what it is sent.
     const parsed = FeatureSchema.safeParse(input);
     if (!parsed.success) {
@@ -115,32 +117,49 @@ export class Evaluator {
     }
     const feature = parsed.data;
 
-    let shape: Shape3D | null = null;
+    let shape: AnyShape | null = null;
     const fail = (code: 'INVALID_SHAPE' | 'OPERATION_FAILED', message: string): FeatureResult => {
       shape?.delete();
       return { id: feature.id, key, state: 'error', code, message };
     };
     try {
-      shape = makeFeatureShape(this.kernel, feature, (id) => {
-        const entry = this.cache.get(id);
-        if (!entry) throw new Error(`Input ${id} is missing.`);
-        return entry.shape;
+      shape = makeFeatureShape(this.kernel, feature, {
+        solid: (id) => this.solid(id),
+        feature: (id) => {
+          const f = byId.get(id);
+          if (!f) throw new Error(`Input ${id} is missing.`);
+          return f;
+        },
       });
-      if (!isValidShape(this.kernel, shape)) return fail('INVALID_SHAPE', 'OpenCASCADE built a shape that is not a valid solid.');
       const r = this.kernel.replicad;
-      const volumeMm3 = r.measureVolume(shape);
-      const areaMm2 = r.measureArea(shape);
+      if (feature.type === 'sketch') {
+        // A sketch is a face: it has an area, not a volume.
+        const face = shape as Face;
+        if (!isValidShape(this.kernel, face)) return fail('INVALID_SHAPE', 'OpenCASCADE could not make a face from this outline.');
+        const areaMm2 = r.measureArea(face);
+        if (!(areaMm2 > 0)) return fail('INVALID_SHAPE', 'This sketch has no area.');
+        const bounds = shapeBounds(face);
+        const mesh = meshShape(face, meshTolerances(bounds));
+        this.cache.get(feature.id)?.shape.delete();
+        this.cache.set(feature.id, { fullKey, shape: face });
+        return { id: feature.id, key, state: 'ok', mesh, volumeMm3: 0, areaMm2, bounds };
+      }
+      const solid = shape as Shape3D;
+      if (!r.isShape3D(solid)) return fail('INVALID_SHAPE', 'OpenCASCADE did not build a solid here.');
+      if (!isValidShape(this.kernel, solid)) return fail('INVALID_SHAPE', 'OpenCASCADE built a shape that is not a valid solid.');
+      const volumeMm3 = r.measureVolume(solid);
+      const areaMm2 = r.measureArea(solid);
       // An empty Cut or Intersect is a modelling problem (OCCT sometimes throws for it instead), not broken geometry.
       if (!(volumeMm3 > 0)) return fail(feature.type === 'boolean' ? 'OPERATION_FAILED' : 'INVALID_SHAPE', emptyResultMessage(feature));
       if (feature.type === 'shell') {
-        const before = r.measureVolume(this.cache.get(feature.params.target)!.shape);
+        const before = r.measureVolume(this.solid(feature.params.target));
         if (!(volumeMm3 < before)) return fail('INVALID_SHAPE', 'Hollowing did not remove any material from this solid.');
       }
-      const bounds = shapeBounds(shape);
-      const mesh = meshShape(shape, meshTolerances(bounds));
+      const bounds = shapeBounds(solid);
+      const mesh = meshShape(solid, meshTolerances(bounds));
 
       this.cache.get(feature.id)?.shape.delete();
-      this.cache.set(feature.id, { fullKey, shape });
+      this.cache.set(feature.id, { fullKey, shape: solid });
       return { id: feature.id, key, state: 'ok', mesh, volumeMm3, areaMm2, bounds };
     } catch (e) {
       // A shape is cached only after every step above succeeds, so here it is never the cached one.
@@ -152,6 +171,14 @@ export class Evaluator {
       const err = adviseFor(feature, describeKernelError(e, this.kernel.oc));
       return { id: feature.id, key, state: 'error', code: err.code, message: err.message };
     }
+  }
+
+  /** A cached input that must be a solid. The graph rules make this hold; the check guards the kernel. */
+  private solid(id: string): Shape3D {
+    const entry = this.cache.get(id);
+    if (!entry) throw new Error(`Input ${id} is missing.`);
+    if (!this.kernel.replicad.isShape3D(entry.shape)) throw new OperationError('This operation needs a solid, not a sketch.');
+    return entry.shape;
   }
 
   /** Free every solid. */

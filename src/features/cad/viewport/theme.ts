@@ -17,6 +17,8 @@ export const VIEWPORT_COLORS = {
   solidSelected: '#8F88F0',
   edge: '#2A2D45',
   edgeSelected: '#2A238C',
+  sketch: '#6358E0',
+  sketchEdge: '#3730A3',
 } as const;
 
 /** Name of the group "Fit view" frames. Everything that belongs to the model goes inside it. */

@@ -8,10 +8,11 @@
  * they are called on, so Move always works on a clone.
  */
 import type * as Replicad from 'replicad';
-import type { Shape3D } from 'replicad';
+import type { AnyShape, Face, Shape3D } from 'replicad';
 import type { OpenCascadeInstance } from 'replicad-opencascadejs';
 
-import type { BooleanParams, Feature, OpenSide, ShellParams, TransformParams } from '@/features/cad/documents/features';
+import type { BooleanParams, ExtrudeParams, Feature, OpenSide, RevolveParams, ShellParams, SketchParams, TransformParams } from '@/features/cad/documents/features';
+import { PLANE_AXES, planeOrigin, polygonCorners, revolveProblem } from '@/features/cad/documents/sketch';
 import { OperationError } from '@/features/cad/engine/errors';
 import type { Bounds, MeshPayload } from '@/features/cad/engine/protocol';
 
@@ -23,8 +24,19 @@ export interface Kernel {
 /** Looks up an input solid by feature id. The evaluator only calls an operation once all its inputs exist. */
 export type InputShape = (id: string) => Shape3D;
 
-/** The exact solid for a feature. The caller owns the result and must delete() it; inputs are never changed. */
-export function makeFeatureShape(kernel: Kernel, feature: Feature, input: InputShape = noInputs): Shape3D {
+/** What an operation can ask about its inputs: their solids, and their definitions (a sketch's profile). */
+export interface Inputs {
+  solid: InputShape;
+  feature: (id: string) => Feature;
+}
+
+const NO_INPUTS: Inputs = { solid: noInputs, feature: noInputs };
+
+/**
+ * The exact shape for a feature: a solid, or a face for a sketch. The
+ * caller owns the result and must delete() it; inputs are never changed.
+ */
+export function makeFeatureShape(kernel: Kernel, feature: Feature, inputs: Inputs = NO_INPUTS): AnyShape {
   const r = kernel.replicad;
   switch (feature.type) {
     case 'box': {
@@ -35,17 +47,79 @@ export function makeFeatureShape(kernel: Kernel, feature: Feature, input: InputS
       const p = feature.params;
       return r.makeCylinder(p.radius, p.height, [p.x, p.y, p.z], [0, 0, 1]);
     }
+    case 'sketch':
+      return sketchFace(kernel, feature.params);
+    case 'extrude':
+      return extrudeShape(kernel, sketchParamsOf(inputs.feature(feature.params.target)), feature.params);
+    case 'revolve':
+      return revolveShape(kernel, sketchParamsOf(inputs.feature(feature.params.target)), feature.params);
     case 'boolean':
-      return booleanShape(feature.params, input);
+      return booleanShape(feature.params, inputs.solid);
     case 'shell':
-      return shellShape(kernel, input(feature.params.target), feature.params);
+      return shellShape(kernel, inputs.solid(feature.params.target), feature.params);
     case 'transform':
-      return transformShape(input(feature.params.target), feature.params);
+      return transformShape(inputs.solid(feature.params.target), feature.params);
   }
 }
 
-function noInputs(): Shape3D {
+function noInputs(): never {
   throw new Error('This feature has no inputs.');
+}
+
+function sketchParamsOf(feature: Feature): SketchParams {
+  if (feature.type !== 'sketch') throw new OperationError(`${feature.name} is not a sketch.`);
+  return feature.params;
+}
+
+/** The profile as a Replicad drawing in the plane's (u, v) coordinates. */
+function profileDrawing(r: typeof Replicad, p: SketchParams): Replicad.Drawing {
+  if (p.profile === 'rectangle') return r.drawRoundedRectangle(p.width, p.height, p.cornerRadius).translate(p.u + p.width / 2, p.v + p.height / 2);
+  if (p.profile === 'circle') return r.drawCircle(p.radius).translate(p.u, p.v);
+  const [first, ...rest] = polygonCorners(p.points);
+  let pen = r.draw(first);
+  for (const corner of rest) pen = pen.lineTo(corner);
+  return pen.close();
+}
+
+/**
+ * The profile placed on its plane. `shift` moves it along the plane's
+ * normal. The origin is passed as a point, not a number: Replicad reads a
+ * number along the plane's normal, which for XZ points to −Y.
+ */
+function placedSketch(kernel: Kernel, p: SketchParams, shift = 0): Replicad.Sketch {
+  const n = PLANE_AXES[p.plane].normal;
+  const o = planeOrigin(p.plane, p.offset);
+  const sketch = profileDrawing(kernel.replicad, p).sketchOnPlane(p.plane, [o[0] + n[0] * shift, o[1] + n[1] * shift, o[2] + n[2] * shift]);
+  if (!(sketch instanceof kernel.replicad.Sketch)) throw new OperationError('This outline makes more than one closed shape. Draw one outline per sketch.');
+  return sketch;
+}
+
+/** A sketch shown on its own: the face its outline encloses. */
+export function sketchFace(kernel: Kernel, p: SketchParams): Face {
+  const sketch = placedSketch(kernel, p);
+  try {
+    return sketch.face();
+  } finally {
+    sketch.delete();
+  }
+}
+
+/** Push the profile along the plane's normal, its reverse, or both ways from the plane. Replicad frees the sketch. */
+export function extrudeShape(kernel: Kernel, p: SketchParams, params: Pick<ExtrudeParams, 'distance' | 'direction'>): Shape3D {
+  const n = PLANE_AXES[p.plane].normal;
+  if (params.direction === 'reverse') return placedSketch(kernel, p).extrude(params.distance, { extrusionDirection: [-n[0], -n[1], -n[2]] });
+  if (params.direction === 'both') return placedSketch(kernel, p, -params.distance / 2).extrude(params.distance);
+  return placedSketch(kernel, p).extrude(params.distance);
+}
+
+/** Spin the profile about the plane's U or V line through the plane origin. Replicad frees the sketch. */
+export function revolveShape(kernel: Kernel, p: SketchParams, params: Pick<RevolveParams, 'axis' | 'angle'>): Shape3D {
+  const problem = revolveProblem(p, params.axis);
+  if (problem) throw new OperationError(problem);
+  const a = PLANE_AXES[p.plane];
+  const direction = params.axis === 'u' ? a.uDir : a.vDir;
+  const origin = planeOrigin(p.plane, p.offset);
+  return placedSketch(kernel, p).revolve([direction[0], direction[1], direction[2]], { origin: [origin[0], origin[1], origin[2]], angle: params.angle });
 }
 
 /** Target combined with each tool in turn. Intermediate solids are freed; the target and tools are not touched. */
@@ -158,7 +232,7 @@ export function transformShape(target: Shape3D, params: Pick<TransformParams, 'd
 }
 
 /** OpenCASCADE's own validity check (BRepCheck_Analyzer, with geometry checks). */
-export function isValidShape(kernel: Kernel, shape: Shape3D): boolean {
+export function isValidShape(kernel: Kernel, shape: AnyShape): boolean {
   const analyzer = new kernel.oc.BRepCheck_Analyzer(shape.wrapped, true, false, false);
   try {
     return analyzer.IsValid();
@@ -167,7 +241,7 @@ export function isValidShape(kernel: Kernel, shape: Shape3D): boolean {
   }
 }
 
-export function shapeBounds(shape: Shape3D): Bounds {
+export function shapeBounds(shape: AnyShape): Bounds {
   const box = shape.boundingBox;
   try {
     const [min, max] = box.bounds;
@@ -189,7 +263,7 @@ export function meshTolerances(bounds: Bounds): { tolerance: number; angularTole
 }
 
 /** Triangles, normals, face ranges and edge lines for display, as transferable typed arrays. */
-export function meshShape(shape: Shape3D, options: { tolerance: number; angularTolerance: number }): MeshPayload {
+export function meshShape(shape: Shape3D | Face, options: { tolerance: number; angularTolerance: number }): MeshPayload {
   const faces = shape.mesh(options);
   const edges = shape.meshEdges(options);
   const faceGroups = new Int32Array(faces.faceGroups.length * 3);

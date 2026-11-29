@@ -2,6 +2,7 @@
 
 import type { ThreeEvent } from '@react-three/fiber';
 import { useSyncExternalStore } from 'react';
+import { DoubleSide } from 'three';
 
 import type { Feature } from '@/features/cad/documents/features';
 import { bodyIds } from '@/features/cad/documents/graph';
@@ -11,6 +12,7 @@ import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { CLICK_TOLERANCE_PX, VIEWPORT_COLORS } from '@/features/cad/viewport/theme';
 
 function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
+  const isSketch = feature.type === 'sketch';
   const api = useCadStoreApi();
   const selected = useCad((s) => s.selection?.kind === 'feature' && s.selection.id === feature.id);
   const hovered = useCad((s) => s.hover?.kind === 'feature' && s.hover.id === feature.id);
@@ -34,11 +36,16 @@ function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
   return (
     <group name={feature.id}>
       <mesh geometry={entry.geometry} dispose={null} onPointerOver={onOver} onPointerOut={onOut} onClick={onClick}>
-        {/* Pushed back slightly so edges and datum planes draw cleanly on its faces. */}
-        <meshStandardMaterial color={color} roughness={0.85} metalness={0} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        {isSketch ? (
+          // A sketch is a flat outline, not a solid: see-through, both sides, unlit.
+          <meshBasicMaterial color={selected ? VIEWPORT_COLORS.datumSelected : hovered ? VIEWPORT_COLORS.datumHover : VIEWPORT_COLORS.sketch} transparent opacity={selected ? 0.32 : 0.22} side={DoubleSide} depthWrite={false} />
+        ) : (
+          // Pushed back slightly so edges and datum planes draw cleanly on its faces.
+          <meshStandardMaterial color={color} roughness={0.85} metalness={0} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        )}
       </mesh>
       <lineSegments geometry={entry.edges} dispose={null}>
-        <lineBasicMaterial color={selected ? VIEWPORT_COLORS.edgeSelected : VIEWPORT_COLORS.edge} />
+        <lineBasicMaterial color={selected ? VIEWPORT_COLORS.edgeSelected : isSketch ? VIEWPORT_COLORS.sketchEdge : VIEWPORT_COLORS.edge} />
       </lineSegments>
     </group>
   );

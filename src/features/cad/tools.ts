@@ -6,7 +6,7 @@
  * phase's tools are implemented and tested.
  */
 
-export const CURRENT_PHASE = 3;
+export const CURRENT_PHASE = 4;
 
 export type ToolId =
   | 'new'
@@ -43,8 +43,8 @@ export interface ToolDef {
   /** What the tool does, shown as its tooltip. */
   hint: string;
   shortcut?: string;
-  /** What the model must hold before the tool can run, in words for its tooltip. */
-  needs?: { bodies: number; reason: string };
+  /** What the model must hold before the tool can run (shown solids or sketches), and why, for its tooltip. */
+  needs?: { kind: 'solid' | 'sketch'; count: number; reason: string };
 }
 
 export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
@@ -65,16 +65,16 @@ export const TOOLS: readonly ToolDef[] = [
   { id: 'undo', label: 'Undo', group: 'edit', phase: 3, hint: 'Undo the last change.', shortcut: 'Ctrl+Z' },
   { id: 'redo', label: 'Redo', group: 'edit', phase: 3, hint: 'Redo the change you undid.', shortcut: 'Ctrl+Shift+Z' },
   { id: 'select', label: 'Select', group: 'edit', phase: 1, hint: 'Pick solids and planes in the view or the model tree.', shortcut: 'Esc clears' },
-  { id: 'sketch', label: 'Sketch', group: 'create', phase: 4, hint: 'Draw lines, rectangles, circles and arcs on a plane.' },
-  { id: 'extrude', label: 'Extrude', group: 'create', phase: 4, hint: 'Push a sketch into a solid.' },
-  { id: 'revolve', label: 'Revolve', group: 'create', phase: 4, hint: 'Spin a sketch round an axis into a solid.' },
+  { id: 'sketch', label: 'Sketch', group: 'create', phase: 4, hint: 'A rectangle (square or rounded corners), circle or polygon on a datum plane, sized by typed values.' },
+  { id: 'extrude', label: 'Extrude', group: 'create', phase: 4, hint: 'Push a sketch into a solid.', needs: { kind: 'sketch', count: 1, reason: 'Needs a sketch.' } },
+  { id: 'revolve', label: 'Revolve', group: 'create', phase: 4, hint: 'Spin a sketch round an axis into a solid.', needs: { kind: 'sketch', count: 1, reason: 'Needs a sketch.' } },
   { id: 'box', label: 'Box', group: 'create', phase: 2, hint: 'Add a box from length, width and height.' },
   { id: 'cylinder', label: 'Cylinder', group: 'create', phase: 2, hint: 'Add a cylinder from radius and height.' },
-  { id: 'union', label: 'Union', group: 'combine', phase: 3, hint: 'Join solids into one.', needs: { bodies: 2, reason: 'Needs two solids.' } },
-  { id: 'cut', label: 'Cut', group: 'combine', phase: 3, hint: 'Remove one solid from another, for example a door opening.', needs: { bodies: 2, reason: 'Needs two solids.' } },
-  { id: 'intersect', label: 'Intersect', group: 'combine', phase: 3, hint: 'Keep only where solids overlap.', needs: { bodies: 2, reason: 'Needs two solids.' } },
-  { id: 'shell', label: 'Shell', group: 'modify', phase: 3, hint: 'Hollow a solid into walls of a set thickness, closed or with one side open.', needs: { bodies: 1, reason: 'Needs a solid.' } },
-  { id: 'move', label: 'Move', group: 'modify', phase: 3, hint: 'Move a solid and turn it about a vertical axis.', needs: { bodies: 1, reason: 'Needs a solid.' } },
+  { id: 'union', label: 'Union', group: 'combine', phase: 3, hint: 'Join solids into one.', needs: { kind: 'solid', count: 2, reason: 'Needs two solids.' } },
+  { id: 'cut', label: 'Cut', group: 'combine', phase: 3, hint: 'Remove one solid from another, for example a door opening.', needs: { kind: 'solid', count: 2, reason: 'Needs two solids.' } },
+  { id: 'intersect', label: 'Intersect', group: 'combine', phase: 3, hint: 'Keep only where solids overlap.', needs: { kind: 'solid', count: 2, reason: 'Needs two solids.' } },
+  { id: 'shell', label: 'Shell', group: 'modify', phase: 3, hint: 'Hollow a solid into walls of a set thickness, closed or with one side open.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
+  { id: 'move', label: 'Move', group: 'modify', phase: 3, hint: 'Move a solid and turn it about a vertical axis.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
   { id: 'measure', label: 'Measure', group: 'inspect', phase: 4, hint: 'Measure distances, volume and area.' },
   { id: 'fit', label: 'Fit view', group: 'view', phase: 1, hint: 'Frame everything in the view.', shortcut: 'F' },
   { id: 'grid', label: 'Grid', group: 'view', phase: 1, hint: 'Show or hide the floor grid.', shortcut: 'G' },
@@ -82,8 +82,14 @@ export const TOOLS: readonly ToolDef[] = [
   { id: 'settings', label: 'Settings', group: 'view', phase: 1, hint: 'Grid spacing, snapping and what the view shows.' },
 ];
 
+/**
+ * Tools of the current phase that are not built yet. They stay disabled, with
+ * their phase, until their code and tests land; then they leave this list.
+ */
+export const NOT_BUILT_YET: ReadonlySet<ToolId> = new Set<ToolId>(['measure']);
+
 export function isToolAvailable(tool: ToolDef, phase: number = CURRENT_PHASE): boolean {
-  return tool.phase <= phase;
+  return tool.phase < phase || (tool.phase === phase && !NOT_BUILT_YET.has(tool.id));
 }
 
 export function toolById(id: ToolId): ToolDef {

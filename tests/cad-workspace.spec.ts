@@ -46,16 +46,16 @@ test.describe('KashForge workspace', () => {
     await expect(page).toHaveTitle(/KashForge/);
     await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible();
 
-    for (const id of ['new', 'select', 'box', 'cylinder', 'fit', 'grid', 'axes', 'settings']) {
+    for (const id of ['new', 'select', 'sketch', 'box', 'cylinder', 'fit', 'grid', 'axes', 'settings']) {
       await expect(page.locator(`[data-tool="${id}"]`), id).toBeEnabled();
     }
     // Built, but waiting for something to work on: disabled with the reason as the tooltip.
-    for (const [id, reason] of [['undo', 'Nothing to undo.'], ['redo', 'Nothing to redo.'], ['cut', 'Needs two solids.'], ['shell', 'Needs a solid.'], ['move', 'Needs a solid.']]) {
+    for (const [id, reason] of [['undo', 'Nothing to undo.'], ['redo', 'Nothing to redo.'], ['cut', 'Needs two solids.'], ['shell', 'Needs a solid.'], ['move', 'Needs a solid.'], ['extrude', 'Needs a sketch.'], ['revolve', 'Needs a sketch.']]) {
       const button = page.locator(`[data-tool="${id}"]`);
       await expect(button, id).toBeDisabled();
       await expect(button, id).toHaveAttribute('title', new RegExp(`${reason}$`));
     }
-    const later: [string, number][] = [['sketch', 4], ['extrude', 4], ['revolve', 4], ['measure', 4], ['open', 6], ['save', 6], ['export', 6]];
+    const later: [string, number][] = [['measure', 4], ['open', 6], ['save', 6], ['export', 6]];
     for (const [id, phase] of later) {
       const button = page.locator(`[data-tool="${id}"]`);
       await expect(button, id).toBeDisabled();
@@ -208,6 +208,46 @@ test.describe('KashForge workspace', () => {
     // A solid that is part of Cut 1 cannot be deleted on its own.
     await tree.getByRole('button', { name: 'Box 2', exact: true }).click();
     await expect(properties).toContainText('To delete this, delete Cut 1 first.');
+    expect(errors).toEqual([]);
+  });
+
+  test('a sketch becomes a solid by Extrude, and editing the sketch updates the solid', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    const tree = page.getByRole('navigation', { name: 'Model tree' });
+    const properties = page.getByRole('complementary', { name: 'Properties' });
+    const measurements = page.getByRole('region', { name: 'Measurements' });
+
+    // A 4 × 3 m floor outline on the ground plane.
+    await page.locator('[data-tool="sketch"]').click();
+    let form = page.getByRole('form', { name: 'New sketch' });
+    await expect(form.getByLabel('Datum plane')).toHaveValue('XY');
+    await form.getByLabel('Width (along X)').fill('4 m');
+    await form.getByLabel('Height (along Y)').fill('3 m');
+    await form.getByRole('button', { name: 'Create sketch' }).click();
+    await expect(measurements).toContainText('12 m\u00B2', { timeout: 60_000 });
+    await expect(measurements).not.toContainText('Volume');
+
+    // Push it 2 m up into a solid; the sketch is then part of the extrusion.
+    await page.locator('[data-tool="extrude"]').click();
+    form = page.getByRole('form', { name: 'New extrude' });
+    await expect(form.getByLabel('Direction')).toHaveValue('normal');
+    await form.getByLabel('Distance').fill('2 m');
+    await form.getByRole('button', { name: 'Apply extrude' }).click();
+    await expect(measurements).toContainText('24 m\u00B3', { timeout: 30_000 });
+    await expect(measurements).toContainText('4,000 \u00D7 3,000 \u00D7 2,000 mm');
+    await expect(page.locator('[data-tool="extrude"]')).toBeDisabled(); // no free sketch is left
+
+    // Widen the outline to 5 m: the extrusion follows.
+    await tree.getByRole('button', { name: 'Show what Extrude 1 is built from' }).click();
+    await tree.getByRole('button', { name: 'Sketch 1', exact: true }).click();
+    await expect(properties).toContainText('part of Extrude 1');
+    const width = properties.getByLabel('Width (along X)');
+    await width.fill('5 m');
+    await width.press('Enter');
+    await tree.getByRole('button', { name: 'Extrude 1', exact: true }).click();
+    await expect(measurements).toContainText('30 m\u00B3', { timeout: 30_000 });
     expect(errors).toEqual([]);
   });
 
