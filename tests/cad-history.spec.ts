@@ -162,3 +162,70 @@ test('the model saves to a project file and loads back, starting a fresh history
   expect(other.getState().past).toEqual([]);
   expect(Object.values(other.getState().featureStatus).every((s) => s.state === 'building')).toBe(true);
 });
+
+test.describe('sketches', () => {
+  function sketch(store: Store, params: Record<string, number | string | number[]> = {}) {
+    store.getState().startDraft('sketch');
+    for (const [k, v] of Object.entries(params)) store.getState().setDraftParam(k, v);
+    const r = store.getState().commitDraft();
+    if (!r.ok) throw new Error(r.error);
+    return r.id;
+  }
+
+  test('changing the outline kind keeps its place, and drops settings the new kind does not have', () => {
+    const store = createCadStore();
+    store.getState().startDraft('sketch');
+    store.getState().setDraftParam('plane', 'XZ');
+    store.getState().setDraftParam('profile', 'circle');
+    expect(store.getState().draft?.params).toEqual({ plane: 'XZ', offset: 0, profile: 'circle', u: 1000, v: 500, radius: 500 });
+    store.getState().setDraftParam('width', 3000); // a circle has no width: ignored
+    expect(store.getState().draft?.params).not.toHaveProperty('width');
+    const r = store.getState().commitDraft();
+    expect(r.ok).toBe(true);
+    expect(names(store)).toEqual(['Sketch 1']);
+
+    // On a saved sketch the change is one undo step.
+    const id = store.getState().features[0].id;
+    expect(store.getState().updateFeatureParam(id, 'profile', 'polygon')).toEqual({ ok: true, id });
+    // A polygon starts as the circle's bounding square, ready to edit corner by corner.
+    expect(store.getState().features[0].params).toEqual({ plane: 'XZ', offset: 0, profile: 'polygon', points: [500, 0, 1500, 0, 1500, 1000, 500, 1000] });
+    store.getState().undo();
+    expect(store.getState().features[0].params).toMatchObject({ profile: 'circle', radius: 500 });
+  });
+
+  test('a bad outline is refused with the reason, and nothing is added', () => {
+    const store = createCadStore();
+    store.getState().startDraft('sketch');
+    store.getState().setDraftParam('cornerRadius', 600);
+    expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'The corner radius must be less than half the shorter side (under 500 mm).' });
+    expect(store.getState().features).toEqual([]);
+  });
+
+  test('extrude and revolve start from a free sketch; other operations never take one', () => {
+    const store = createCadStore();
+    const box = add(store, 'box');
+    const s1 = sketch(store);
+    const s2 = sketch(store);
+    store.getState().select({ kind: 'feature', id: s1 });
+    store.getState().startDraft('extrude');
+    expect(store.getState().draft?.params.target).toBe(s1);
+    expect(store.getState().activeTool).toBe('extrude');
+    const e = store.getState().commitDraft();
+    expect(e.ok).toBe(true);
+    expect(names(store)).toEqual(['Box 1', 'Sketch 1', 'Sketch 2', 'Extrude 1']);
+
+    // Sketch 1 is now part of Extrude 1: revolve picks the free sketch instead.
+    store.getState().startDraft('revolve');
+    expect(store.getState().draft?.params.target).toBe(s2);
+    store.getState().cancelDraft();
+
+    // Shell picks the newest free solid, which is the extrusion, not a sketch.
+    store.getState().select(null);
+    store.getState().startDraft('shell');
+    expect(store.getState().draft?.params.target).toBe(e.ok ? e.id : '');
+    store.getState().setDraftParam('target', s2);
+    expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'Shell 1 needs solids, and Sketch 2 is a sketch. Extrude or revolve it first.' });
+    store.getState().setDraftParam('target', box);
+    expect(store.getState().commitDraft().ok).toBe(true);
+  });
+});

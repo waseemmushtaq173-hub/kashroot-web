@@ -1,11 +1,19 @@
 'use client';
 
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2, Plus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { AngleInput, LengthInput } from '@/features/cad/components/LengthInput';
 import {
   ANGLE_LIMITS,
+  CORNER_LIMITS,
+  EXTRUDE_DIRECTIONS,
+  MAX_POLYGON_CORNERS,
+  MIN_POLYGON_CORNERS,
+  REVOLVE_AXES,
+  SKETCH_PLANES,
+  SKETCH_PROFILES,
+  TURN_LIMITS,
   BOOLEAN_HINTS,
   BOOLEAN_LABELS,
   BOOLEAN_OPS,
@@ -19,6 +27,11 @@ import {
   featureLabel,
   validateParams,
   type BooleanOp,
+  type ExtrudeDirection,
+  type RevolveAxis,
+  type SketchParams,
+  type SketchPlane,
+  type SketchProfile,
   type Feature,
   type FeatureType,
   type OpenSide,
@@ -26,13 +39,14 @@ import {
   type ParamRecord,
   type ParamValue,
 } from '@/features/cad/documents/features';
-import { bodyIds, consumersOf, featureInputs } from '@/features/cad/documents/graph';
+import { bodyIds, consumersOf, featureInputs, needsSketchInputs } from '@/features/cad/documents/graph';
+import { PLANE_AXES, PLANE_LABELS, axisLabel, directionLabel, polygonCorners } from '@/features/cad/documents/sketch';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import type { FeatureStatus, OkStatus } from '@/features/cad/state/store';
 import { formatArea, formatNumber, formatVolume } from '@/features/cad/types/units';
 import { cx } from '@/features/cad/utils/cx';
 
-const LENGTH_LIMITS = { size: SIZE_LIMITS, position: POSITION_LIMITS, thickness: THICKNESS_LIMITS } as const;
+const LENGTH_LIMITS = { size: SIZE_LIMITS, position: POSITION_LIMITS, thickness: THICKNESS_LIMITS, corner: CORNER_LIMITS } as const;
 
 /** How each feature type groups its number fields. */
 const FIELD_GROUPS: Record<FeatureType, { kind: ParamField['kind']; legend: string | null }[]> = {
@@ -44,6 +58,10 @@ const FIELD_GROUPS: Record<FeatureType, { kind: ParamField['kind']; legend: stri
     { kind: 'size', legend: 'Size' },
     { kind: 'position', legend: 'Position' },
   ],
+  // Sketches have their own form (SketchFields).
+  sketch: [],
+  extrude: [{ kind: 'size', legend: null }],
+  revolve: [{ kind: 'turn', legend: null }],
   boolean: [],
   shell: [{ kind: 'thickness', legend: null }],
   transform: [
@@ -78,14 +96,14 @@ function NumberFields({
           {info.fields
             .filter((f) => f.kind === kind)
             .map((f) =>
-              f.kind === 'angle' ? (
+              f.kind === 'angle' || f.kind === 'turn' ? (
                 <AngleInput
                   key={f.key}
                   id={`${idPrefix}-${f.key}`}
                   label={f.label}
                   valueDeg={Number(params[f.key])}
-                  minDeg={ANGLE_LIMITS.minDeg}
-                  maxDeg={ANGLE_LIMITS.maxDeg}
+                  minDeg={f.kind === 'turn' ? TURN_LIMITS.minDeg : ANGLE_LIMITS.minDeg}
+                  maxDeg={f.kind === 'turn' ? TURN_LIMITS.maxDeg : ANGLE_LIMITS.maxDeg}
                   onCommit={(v) => onCommit(f.key, v)}
                   onValidityChange={(valid) => onValidityChange?.(f.key, valid)}
                 />
@@ -188,15 +206,161 @@ function OpenSidePicker({ id, value, onChange }: { id: string; value: OpenSide; 
   );
 }
 
-/** The solids an operation can use: bodies that are shown. */
-function useBodies(): Feature[] {
+/** What an operation can use: shown bodies that are sketches (Extrude, Revolve) or solids (everything else). */
+function useBodies(kind: 'sketch' | 'solid'): Feature[] {
   const features = useCad((s) => s.features);
   const ids = new Set(bodyIds(features));
-  return features.filter((f) => ids.has(f.id) && f.visible);
+  return features.filter((f) => ids.has(f.id) && f.visible && (f.type === 'sketch') === (kind === 'sketch'));
+}
+
+function Choice<T extends string>({ id, label, value, options, onChange }: { id: string; label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-xs font-medium text-ink">
+        {label}
+      </label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)} className={SELECT}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+const PROFILE_LABELS: Record<SketchProfile, string> = { rectangle: 'Rectangle', circle: 'Circle', polygon: 'Polygon' };
+
+/** What a sketch is, in words: "rounded rectangle on the XY plane". */
+function sketchKind(p: SketchParams): string {
+  const shape = p.profile === 'rectangle' && p.cornerRadius > 0 ? 'rounded rectangle' : p.profile === 'polygon' ? `${p.points.length / 2}-corner polygon` : p.profile;
+  return `${shape} on the ${p.plane} plane`;
+}
+
+/** A polygon's corners as rows of U and V, with add and remove. */
+function PolygonEditor({ idPrefix, plane, points, onChange }: { idPrefix: string; plane: SketchPlane; points: number[]; onChange: (points: number[]) => void }) {
+  const axes = PLANE_AXES[plane];
+  const corners = polygonCorners(points);
+  const setCorner = (i: number, j: 0 | 1, value: number) => {
+    const next = [...points];
+    next[i * 2 + j] = value;
+    onChange(next);
+  };
+  return (
+    <fieldset className="space-y-2">
+      <Legend>Corners, in order round the outline</Legend>
+      {corners.map(([u, v], i) => (
+        <div key={i} className="flex items-end gap-1.5" role="group" aria-label={`Corner ${i + 1}`}>
+          <span className="w-5 pb-2 text-right font-mono text-[11px] text-ink-soft">{i + 1}</span>
+          <div className="min-w-0 flex-1">
+            <LengthInput id={`${idPrefix}-p${i}u`} label={`${axes.u}`} valueMm={u} rules={POSITION_LIMITS} onCommit={(mm) => setCorner(i, 0, mm)} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <LengthInput id={`${idPrefix}-p${i}v`} label={`${axes.v}`} valueMm={v} rules={POSITION_LIMITS} onCommit={(mm) => setCorner(i, 1, mm)} />
+          </div>
+          <button
+            type="button"
+            aria-label={`Remove corner ${i + 1}`}
+            title={`Remove corner ${i + 1}`}
+            disabled={corners.length <= MIN_POLYGON_CORNERS}
+            onClick={() => onChange(points.filter((_, k) => k !== i * 2 && k !== i * 2 + 1))}
+            className="mb-1 rounded p-1 text-ink-soft hover:bg-forest-soft disabled:opacity-30"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        disabled={corners.length >= MAX_POLYGON_CORNERS}
+        onClick={() => {
+          // A new corner halfway along the closing edge, so the outline stays valid.
+          const [a, b] = [corners[corners.length - 1], corners[0]];
+          onChange([...points, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+        }}
+        className="flex items-center gap-1 rounded border border-forest-line px-2 py-1 text-xs text-ink hover:bg-forest-soft disabled:opacity-40"
+      >
+        <Plus className="h-3.5 w-3.5" aria-hidden /> Add corner
+      </button>
+    </fieldset>
+  );
+}
+
+/** Plane, profile kind and the profile's sizes, for a new or existing sketch. */
+function SketchFields({ idPrefix, params, onChange, onValidityChange }: {
+  idPrefix: string;
+  params: SketchParams;
+  onChange: (key: string, value: ParamValue) => void;
+  onValidityChange?: (key: string, valid: boolean) => void;
+}) {
+  const axes = PLANE_AXES[params.plane];
+  const length = (key: string, label: string, valueMm: number, rules: typeof SIZE_LIMITS | typeof POSITION_LIMITS | typeof CORNER_LIMITS) => (
+    <LengthInput key={key} id={`${idPrefix}-${key}`} label={label} valueMm={valueMm} rules={rules} onCommit={(mm) => onChange(key, mm)} onValidityChange={(valid) => onValidityChange?.(key, valid)} />
+  );
+  return (
+    <div className="space-y-4">
+      <fieldset className="space-y-2.5">
+        <Legend>Plane</Legend>
+        <Choice id={`${idPrefix}-plane`} label="Datum plane" value={params.plane} options={SKETCH_PLANES.map((pl) => ({ value: pl, label: PLANE_LABELS[pl] }))} onChange={(pl) => onChange('plane', pl)} />
+        {length('offset', `Plane position (${axes.normalAxis})`, params.offset, POSITION_LIMITS)}
+      </fieldset>
+      <fieldset>
+        <Legend>Outline</Legend>
+        <div className="flex overflow-hidden rounded-md border border-forest-line" role="radiogroup" aria-label="Outline">
+          {SKETCH_PROFILES.map((profile) => (
+            <button
+              key={profile}
+              type="button"
+              role="radio"
+              aria-checked={params.profile === profile}
+              onClick={() => onChange('profile', profile)}
+              className={cx('flex-1 border-l border-forest-line px-2 py-1.5 text-xs font-medium first:border-l-0', params.profile === profile ? 'bg-forest text-white' : 'text-ink hover:bg-forest-soft')}
+            >
+              {PROFILE_LABELS[profile]}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      {params.profile === 'rectangle' && (
+        <fieldset className="space-y-2.5">
+          {length('u', `Corner ${axes.u}`, params.u, POSITION_LIMITS)}
+          {length('v', `Corner ${axes.v}`, params.v, POSITION_LIMITS)}
+          {length('width', `Width (along ${axes.u})`, params.width, SIZE_LIMITS)}
+          {length('height', `Height (along ${axes.v})`, params.height, SIZE_LIMITS)}
+          {length('cornerRadius', 'Corner radius', params.cornerRadius, CORNER_LIMITS)}
+        </fieldset>
+      )}
+      {params.profile === 'circle' && (
+        <fieldset className="space-y-2.5">
+          {length('u', `Centre ${axes.u}`, params.u, POSITION_LIMITS)}
+          {length('v', `Centre ${axes.v}`, params.v, POSITION_LIMITS)}
+          {length('radius', 'Radius', params.radius, SIZE_LIMITS)}
+        </fieldset>
+      )}
+      {params.profile === 'polygon' && <PolygonEditor idPrefix={idPrefix} plane={params.plane} points={params.points} onChange={(points) => onChange('points', points)} />}
+    </div>
+  );
+}
+
+function DirectionPicker({ id, plane, value, onChange }: { id: string; plane: SketchPlane; value: ExtrudeDirection; onChange: (d: ExtrudeDirection) => void }) {
+  return <Choice id={id} label="Direction" value={value} options={EXTRUDE_DIRECTIONS.map((d) => ({ value: d, label: directionLabel(plane, d) }))} onChange={onChange} />;
+}
+
+function AxisPicker({ id, plane, value, onChange }: { id: string; plane: SketchPlane; value: RevolveAxis; onChange: (a: RevolveAxis) => void }) {
+  return <Choice id={id} label="Axis" value={value} options={REVOLVE_AXES.map((a) => ({ value: a, label: axisLabel(plane, a) }))} onChange={onChange} />;
+}
+
+/** The plane of the sketch an Extrude or Revolve uses, for naming directions and axes; XY until one is picked. */
+function usePlaneOf(sketchId: string): SketchPlane {
+  return useCad((s) => {
+    const f = s.features.find((x) => x.id === sketchId);
+    return f?.type === 'sketch' ? f.params.plane : 'XY';
+  });
 }
 
 function submitLabel(type: FeatureType, params: ParamRecord): string {
-  if (type === 'box' || type === 'cylinder') return `Create ${FEATURE_INFO[type].label.toLowerCase()}`;
+  if (type === 'box' || type === 'cylinder' || type === 'sketch') return `Create ${FEATURE_INFO[type].label.toLowerCase()}`;
   return `Apply ${featureLabel({ type, params }).toLowerCase()}`;
 }
 
@@ -204,7 +368,9 @@ function submitLabel(type: FeatureType, params: ParamRecord): string {
 export function DraftForm() {
   const api = useCadStoreApi();
   const draft = useCad((s) => s.draft);
-  const bodies = useBodies();
+  const solids = useBodies('solid');
+  const sketches = useBodies('sketch');
+  const sketchPlane = usePlaneOf(String(draft?.params.target ?? ''));
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   if (!draft) return null;
@@ -237,15 +403,21 @@ export function DraftForm() {
         <p className="text-xs text-ink-soft">{type === 'box' || type === 'cylinder' ? 'Values in millimetres. You can change every one of them later.' : FEATURE_INFO[type].hint}</p>
       </div>
 
+      {type === 'sketch' && <SketchFields idPrefix="cad-draft" params={params as unknown as SketchParams} onChange={set} onValidityChange={markValidity} />}
+      {(type === 'extrude' || type === 'revolve') && (
+        <SolidPicker id="cad-draft-target" label="Sketch" value={String(params.target)} options={sketches} onChange={(id) => set('target', id)} />
+      )}
+      {type === 'extrude' && <DirectionPicker id="cad-draft-direction" plane={sketchPlane} value={params.direction as ExtrudeDirection} onChange={(d) => set('direction', d)} />}
+      {type === 'revolve' && <AxisPicker id="cad-draft-axis" plane={sketchPlane} value={params.axis as RevolveAxis} onChange={(a) => set('axis', a)} />}
       {type === 'boolean' && (
         <>
           <OpPicker value={params.op as BooleanOp} onChange={(op) => set('op', op)} />
-          <SolidPicker id="cad-draft-target" label="Target" value={String(params.target)} options={bodies} onChange={(id) => set('target', id)} />
-          <ToolsPicker options={bodies.filter((b) => b.id !== params.target)} selected={params.tools as string[]} onChange={(tools) => set('tools', tools)} />
+          <SolidPicker id="cad-draft-target" label="Target" value={String(params.target)} options={solids} onChange={(id) => set('target', id)} />
+          <ToolsPicker options={solids.filter((b) => b.id !== params.target)} selected={params.tools as string[]} onChange={(tools) => set('tools', tools)} />
         </>
       )}
       {(type === 'shell' || type === 'transform') && (
-        <SolidPicker id="cad-draft-target" label="Solid" value={String(params.target)} options={bodies} onChange={(id) => set('target', id)} />
+        <SolidPicker id="cad-draft-target" label="Solid" value={String(params.target)} options={solids} onChange={(id) => set('target', id)} />
       )}
       <NumberFields idPrefix="cad-draft" type={type} params={params} onCommit={set} onValidityChange={markValidity} />
       {type === 'shell' && <OpenSidePicker id="cad-draft-open" value={params.open as OpenSide} onChange={(side) => set('open', side)} />}
@@ -285,18 +457,19 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Measurements({ status }: { status: OkStatus }) {
+function Measurements({ status, isSketch }: { status: OkStatus; isSketch: boolean }) {
   const { min, max } = status.bounds;
+  const sizes = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
   return (
     <section aria-label="Measurements" className="space-y-1">
       <dl className="divide-y divide-forest-line/60 border-y border-forest-line/60">
-        <Row label="Volume">{formatVolume(status.volumeMm3)}</Row>
-        <Row label="Surface area">{formatArea(status.areaMm2)}</Row>
+        {!isSketch && <Row label="Volume">{formatVolume(status.volumeMm3)}</Row>}
+        <Row label={isSketch ? 'Enclosed area' : 'Surface area'}>{formatArea(status.areaMm2)}</Row>
         <Row label="Overall size">
-          {formatNumber(max[0] - min[0])} × {formatNumber(max[1] - min[1])} × {formatNumber(max[2] - min[2])} mm
+          {(isSketch ? sizes.filter((d) => d > 1e-6) : sizes).map((d) => formatNumber(d)).join(' × ')} mm
         </Row>
       </dl>
-      <p className="text-[11px] text-ink-soft">Measured by OpenCASCADE from the exact solid, not from the display mesh.</p>
+      <p className="text-[11px] text-ink-soft">Measured by OpenCASCADE from the exact {isSketch ? 'face' : 'solid'}, not from the display mesh.</p>
     </section>
   );
 }
@@ -393,18 +566,24 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
     .filter((f): f is Feature => Boolean(f));
   const shown: OkStatus | undefined = status?.state === 'ok' ? status : status?.lastOk;
   const label = featureLabel(feature);
-  const update = (key: string, value: ParamValue) => api.getState().updateFeatureParam(feature.id, key, value);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const update = (key: string, value: ParamValue) => {
+    const result = api.getState().updateFeatureParam(feature.id, key, value);
+    setUpdateError(result.ok ? null : result.error);
+  };
+  const inputPlane = usePlaneOf(feature.type === 'extrude' || feature.type === 'revolve' ? feature.params.target : '');
 
   return (
     <div className="space-y-4">
       <div>
         <h3 className="text-base font-semibold text-ink">{feature.name}</h3>
         <p className="text-xs text-ink-soft">
-          {label} · solid{consumer ? ` · part of ${consumer.name}` : ''}
+          {feature.type === 'sketch' ? `${label} · ${sketchKind(feature.params)}` : `${label} · solid`}
+          {consumer ? ` · part of ${consumer.name}` : ''}
         </p>
       </div>
       <BuildState status={status} />
-      {shown && <Measurements status={shown} />}
+      {shown && <Measurements status={shown} isSketch={feature.type === 'sketch'} />}
       <NameField id="cad-feature-name" value={feature.name} onRename={(name) => api.getState().renameFeature(feature.id, name)} />
 
       {inputs.length > 0 && (
@@ -423,12 +602,24 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-ink-soft">Edit these and {feature.name} follows. To use other solids, delete it and apply a new one.</p>
+          <p className="text-[11px] text-ink-soft">
+            {needsSketchInputs(feature)
+              ? `Edit the sketch and ${feature.name} follows. To use another sketch, delete it and apply a new one.`
+              : `Edit these and ${feature.name} follows. To use other solids, delete it and apply a new one.`}
+          </p>
         </section>
       )}
 
+      {feature.type === 'sketch' && <SketchFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} />}
+      {feature.type === 'extrude' && <DirectionPicker id={`cad-${feature.id}-direction`} plane={inputPlane} value={feature.params.direction} onChange={(d) => update('direction', d)} />}
+      {feature.type === 'revolve' && <AxisPicker id={`cad-${feature.id}-axis`} plane={inputPlane} value={feature.params.axis} onChange={(a) => update('axis', a)} />}
       {feature.type === 'boolean' && <OpPicker value={feature.params.op} onChange={(op) => update('op', op)} />}
       <NumberFields idPrefix={`cad-${feature.id}`} type={feature.type} params={feature.params as ParamRecord} onCommit={update} />
+      {updateError && (
+        <p role="alert" className="text-xs text-red-700">
+          {updateError}
+        </p>
+      )}
       {feature.type === 'shell' && <OpenSidePicker id={`cad-${feature.id}-open`} value={feature.params.open} onChange={(side) => update('open', side)} />}
 
       {!consumer && (

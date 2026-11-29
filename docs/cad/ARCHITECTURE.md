@@ -29,16 +29,18 @@ KashForge is Kashroot's browser CAD workspace for agricultural engineering, star
 
 ## Operations and the dependency graph
 
-Primitives (box, cylinder) make a solid from numbers. Operations make a solid from earlier features:
+Primitives (box, cylinder) make a solid from numbers. A **sketch** is a flat outline on a datum plane (rectangle with square or rounded corners, circle, or polygon of 3 to 64 corners), placed at an offset along the plane's normal and sized in the plane's own U and V directions. It is a face, not a solid: it has an area and no volume, and only Extrude and Revolve take it. Operations make a solid from earlier features:
 
 | Operation | OCCT algorithm | Notes |
 | --- | --- | --- |
+| Extrude | `BRepPrimAPI_MakePrism` | Along the plane's normal, its reverse, or both ways centred on the sketch. The XZ plane's normal is −Y, as in Replicad. |
+| Revolve | `BRepPrimAPI_MakeRevol` | About the plane's U or V axis through its origin, 1° to 360°. An outline that crosses the axis is refused with a message before OCCT is asked, since OCCT fails on it without saying why. |
 | Union, Cut, Intersect | `BRepAlgoAPI_Fuse`, `Cut`, `Common` | One target and up to 20 tools. OCCT's clean-up merges coplanar faces. An empty result says why ("Nothing is left", "do not overlap"). |
 | Shell, closed | `BRepOffsetAPI_MakeOffsetShape`, then Cut | The solid minus an inward offset of itself: walls, floor and roof. OCCT's thick-solid call with no face removed returns only the inner solid, so it is not used here. |
 | Shell, one side open | `BRepOffsetAPI_MakeThickSolid` | Removes the flat face on that side. Walls grow inward and the outer size stays. A wall too thick for the solid is refused with a message first. |
 | Move | `BRepBuilderAPI_Transform` | Turns about a vertical line through the footprint centre, then shifts. Works on a clone, because Replicad's translate and rotate free the shape they are called on. |
 
-`documents/graph.ts` holds two rules: inputs come earlier in the feature list, so loops are impossible; and each feature is the input of at most one operation. Features that are no one's input are the **bodies**, the solids drawn and picked in the view. The inputs of an operation stay selectable in the tree; when selected, one is drawn as a see-through ghost, and editing it rebuilds everything built from it. A feature that is part of an operation cannot be deleted on its own.
+`documents/graph.ts` holds three rules: inputs come earlier in the feature list, so loops are impossible; each feature is the input of at most one operation; and an input has the right kind (Extrude and Revolve take a sketch, everything else takes solids). Features that are no one's input are the **bodies**, drawn and picked in the view: solids shaded, free sketches as see-through outlines. The inputs of an operation stay selectable in the tree; when selected, one is drawn as a see-through ghost, and editing it rebuilds everything built from it. A feature that is part of an operation cannot be deleted on its own.
 
 The evaluator's cache key for a feature is its own parameters plus its inputs' keys, so an edit rebuilds exactly the features downstream of it. A feature whose input failed reports which input, instead of using stale geometry. Hollow a solid before cutting openings in it: OCCT's offset fails on a solid that already has a door cut through a wall, and the message says so.
 
@@ -63,9 +65,9 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 
 - **Units:** every length is a number of millimetres (`Millimetres` in `types/units.ts`). Volumes show in m³, L or cm³; areas in m² or cm².
 - **Axes:** Z is up, as in OpenCASCADE. The XY plane is the floor. One scene unit is 1 mm.
-- **Datum planes:** XY, XZ and YZ match Replicad's named planes exactly. A plane's Y axis is normal × X.
+- **Datum planes:** XY, XZ and YZ match Replicad's named planes exactly. A plane's Y axis is normal × X. In a sketch, U and V are those X and Y axes: on XY they are world X and Y, on XZ world X and Z, on YZ world Y and Z.
 - **Primitives:** a box is placed by its minimum corner and grows along +X, +Y and +Z. A cylinder stands on its base centre along +Z. New features are placed just past the model's +X end.
-- **Honest tools:** `tools.ts` gives each tool the phase that makes it work. Later tools render disabled with their phase number. Raise `CURRENT_PHASE` only when that phase's tools are built and tested.
+- **Honest tools:** `tools.ts` gives each tool the phase that makes it work. Later tools render disabled with their phase number. Raise `CURRENT_PHASE` only when that phase's tools are built and tested. A tool of the current phase that is not built yet stays in `NOT_BUILT_YET`, disabled, until it is.
 - **State:** one vanilla Zustand store per open workspace. Pure logic stays out of React so it can be tested without a browser.
 - **Limits:** sizes from 0.1 mm to 1 km, positions within 1 km of the origin, and at most 500 features per model.
 
@@ -77,7 +79,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | `viewport/` | Canvas, grid, axes, datum planes, solids, camera rig, cursor tracker, WebGL guard | Phase 1 |
 | `state/` | Workspace store and provider | Phase 1 |
 | `types/`, `utils/` | Units and length parsing; grid snapping; camera maths | Phase 1 |
-| `documents/` | Feature types and schemas (`features.ts`), the dependency graph (`graph.ts`) and the project file with migrations (`document.ts`) | Phase 2–3 |
+| `documents/` | Feature types and schemas (`features.ts`), sketch planes and outline checks (`sketch.ts`), the dependency graph (`graph.ts`) and the project file with migrations (`document.ts`) | Phase 2–4 |
 | `engine/` | Message protocol, evaluator, geometry helpers, `KernelClient`, mesh cache, `KernelProvider` | Phase 2 |
 | `workers/` | The geometry worker | Phase 2 |
 | `modules/coldstore/` | Cold-store chamber generator | Phase 5 |
@@ -91,7 +93,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | 1 | Workspace, viewport, datum planes, grid and snapping | Done |
 | 2 | OpenCASCADE in a worker; box and cylinder as real, editable solids | Done |
 | 3 | Project file, dependency graph, undo and redo; Union, Cut, Intersect, Shell, Move | Done |
-| 4 | Sketches, extrude, revolve, fillet and chamfer, measuring | Next |
+| 4 | Sketches, extrude, revolve (done); fillet and chamfer, measuring (next) | In progress |
 | 5 | Cold-store designer | Planned |
 | 6 | Save, autosave, versions, exports | Planned |
 | 7 | Hardening, performance, beta | Planned |
@@ -114,8 +116,9 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | --- | --- | --- |
 | `tests/cad-units.spec.ts` | Length parsing and formatting, volumes, areas | Nothing |
 | `tests/cad-model.spec.ts` | Grid, datums, camera maths, tool phases, features, store | Nothing |
-| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
+| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), sketch areas, extrude on every plane and direction, full and partial revolve, meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
 | `tests/cad-client.spec.ts` | `KernelClient` with a fake worker: merged edits, timeouts, stalls, crashes, restart limit, Retry | Nothing |
 | `tests/cad-document.spec.ts` | The dependency graph rules; the project file: round trip, refusals, migrations | Nothing |
-| `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store | Nothing |
+| `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store, sketch drafts | Nothing |
+| `tests/cad-sketch.spec.ts` | Sketch planes, outline checks (corner radius, crossing or flat polygons), the revolve axis check, switching outline kind, input-kind rules | Nothing |
 | `tests/cad-workspace.spec.ts` | The workspace in a browser under the production security policy, plus `/studio` | A running site (`KR_BASE_URL`) |

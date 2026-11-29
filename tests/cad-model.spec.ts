@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test';
 import { DATUM_PLANES, axisName, datumById, planeYAxis } from '@/features/cad/datums';
 import { FEATURE_INFO, MAX_FEATURES, featureKey, newFeatureId, nextFeatureName, validateParams, type Feature } from '@/features/cad/documents/features';
 import { createCadStore, placementX, type BuildSummary } from '@/features/cad/state/store';
-import { CURRENT_PHASE, TOOLS, isToolAvailable } from '@/features/cad/tools';
+import { CURRENT_PHASE, NOT_BUILT_YET, TOOLS, isToolAvailable } from '@/features/cad/tools';
 import {
   EMPTY_SCENE_BOUNDS,
   VIEW_DIRECTIONS,
@@ -142,10 +142,14 @@ test.describe('toolbar phases', () => {
     }
   });
 
-  test('phase 2 enables only the tools that work', () => {
-    // Raise this list together with CURRENT_PHASE, never ahead of the code.
-    expect(CURRENT_PHASE).toBe(3);
-    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'undo', 'redo', 'select', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'move', 'fit', 'grid', 'axes', 'settings']);
+  test('only the tools that work are enabled', () => {
+    // Raise this list together with CURRENT_PHASE and NOT_BUILT_YET, never ahead of the code.
+    expect(CURRENT_PHASE).toBe(4);
+    expect([...NOT_BUILT_YET]).toEqual(['measure']);
+    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'move', 'fit', 'grid', 'axes', 'settings']);
+    // A tool of a later phase, or of this one but not built yet, is never enabled.
+    expect(isToolAvailable(TOOLS.find((t) => t.id === 'measure')!)).toBe(false);
+    expect(isToolAvailable(TOOLS.find((t) => t.id === 'save')!)).toBe(false);
   });
 });
 

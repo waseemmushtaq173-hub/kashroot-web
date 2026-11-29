@@ -299,3 +299,86 @@ test.describe('operations on real OpenCASCADE solids', () => {
     evaluator.dispose();
   });
 });
+
+test.describe('sketches, extrude and revolve on real OpenCASCADE geometry', () => {
+  type SketchP = Extract<Feature, { type: 'sketch' }>['params'];
+  const sketch = (id: string, params: SketchP): Feature => ({ id, name: id, visible: true, type: 'sketch', params });
+  const extrude = (id: string, target: string, distance: number, direction: 'normal' | 'reverse' | 'both' = 'normal'): Feature => ({
+    id, name: id, visible: true, type: 'extrude', params: { target, distance, direction },
+  });
+  const revolve = (id: string, target: string, axis: 'u' | 'v', angle: number): Feature => ({ id, name: id, visible: true, type: 'revolve', params: { target, axis, angle } });
+  const rectOn = (plane: 'XY' | 'XZ' | 'YZ', offset: number, u: number, v: number, width: number, height: number, cornerRadius = 0): SketchP => ({
+    plane, offset, profile: 'rectangle', u, v, width, height, cornerRadius,
+  });
+  const run = (model: Feature[]) => {
+    const evaluator = new Evaluator(kernel);
+    const r = Object.fromEntries(evaluator.build(model).results.map((x) => [x.id, x]));
+    evaluator.dispose();
+    return r;
+  };
+  const expectBounds = (actual: { min: readonly number[]; max: readonly number[] }, min: number[], max: number[]) => {
+    min.forEach((v, i) => expect(actual.min[i], `min[${i}]`).toBeCloseTo(v, 6));
+    max.forEach((v, i) => expect(actual.max[i], `max[${i}]`).toBeCloseTo(v, 6));
+  };
+
+  test('a sketch on its own is a face with an area and no volume', () => {
+    const r = run([sketch('s', rectOn('XY', 0, 0, 0, 2000, 1000, 100))]);
+    const face = ok(r.s);
+    expect(face.volumeMm3).toBe(0);
+    // Rounded corners take (4 − π)·r² off the rectangle.
+    expect(face.areaMm2).toBeCloseTo(2000 * 1000 - (4 - Math.PI) * 100 ** 2, 3);
+    expect(face.mesh.indices.length).toBeGreaterThan(0);
+  });
+
+  test('extrude goes along each plane\'s normal, its reverse, or both ways', () => {
+    const r = run([
+      sketch('xy', rectOn('XY', 500, 10, 20, 200, 100)), extrude('eXY', 'xy', 50),
+      sketch('xz', rectOn('XZ', 500, 10, 20, 200, 100)), extrude('eXZ', 'xz', 50),
+      sketch('xzr', rectOn('XZ', 500, 10, 20, 200, 100)), extrude('eXZr', 'xzr', 50, 'reverse'),
+      sketch('yz', rectOn('YZ', 500, 10, 20, 200, 100)), extrude('eYZb', 'yz', 50, 'both'),
+    ]);
+    expectBounds(ok(r.eXY).bounds, [10, 20, 500], [210, 120, 550]);
+    expectBounds(ok(r.eXZ).bounds, [10, 450, 20], [210, 500, 120]); // the XZ normal is −Y
+    expectBounds(ok(r.eXZr).bounds, [10, 500, 20], [210, 550, 120]);
+    expectBounds(ok(r.eYZb).bounds, [475, 10, 20], [525, 210, 120]);
+    for (const id of ['eXY', 'eXZ', 'eXZr', 'eYZb']) expect(ok(r[id]).volumeMm3, id).toBeCloseTo(200 * 100 * 50, 3);
+  });
+
+  test('an L-shaped floor plan and a circle extrude to the right volumes', () => {
+    const r = run([
+      sketch('L', { plane: 'XY', offset: 0, profile: 'polygon', points: [0, 0, 12000, 0, 12000, 4000, 5000, 4000, 5000, 9000, 0, 9000] }),
+      extrude('room', 'L', 5000),
+      sketch('c', { plane: 'XY', offset: 0, profile: 'circle', u: 20000, v: 0, radius: 300 }),
+      extrude('column', 'c', 6000),
+    ]);
+    expect(ok(r.room).volumeMm3 / 1e9).toBeCloseTo((12 * 4 + 5 * 5) * 5, 6);
+    expect(Math.abs(ok(r.column).volumeMm3 / (Math.PI * 300 ** 2 * 6000) - 1)).toBeLessThan(1e-9);
+  });
+
+  test('revolve turns a profile about its plane\'s axis, fully or partly', () => {
+    const r = run([
+      sketch('ring', rectOn('XZ', 0, 100, 0, 100, 300)), revolve('full', 'ring', 'v', 360),
+      sketch('quarter', rectOn('XZ', 0, 100, 0, 100, 300)), revolve('part', 'quarter', 'v', 90),
+    ]);
+    expect(Math.abs(ok(r.full).volumeMm3 / (Math.PI * (200 ** 2 - 100 ** 2) * 300) - 1)).toBeLessThan(1e-9);
+    expectBounds(ok(r.full).bounds, [-200, -200, 0], [200, 200, 300]);
+    expect(Math.abs(ok(r.part).volumeMm3 / (Math.PI * (200 ** 2 - 100 ** 2) * 300 / 4) - 1)).toBeLessThan(1e-9);
+  });
+
+  test('a profile crossing the axis is refused before OpenCASCADE fails on it', () => {
+    const r = run([sketch('bad', rectOn('XZ', 0, -50, 0, 100, 300)), revolve('spun', 'bad', 'v', 360)]);
+    expect(r.spun).toMatchObject({ state: 'error', code: 'OPERATION_FAILED' });
+    if (r.spun.state === 'error') expect(r.spun.message).toMatch(/crosses the axis line \(U = 0\)/);
+  });
+
+  test('editing a sketch rebuilds the solid made from it', () => {
+    const evaluator = new Evaluator(kernel);
+    const model = [sketch('s', rectOn('XY', 0, 0, 0, 1000, 1000)), extrude('e', 's', 500)];
+    evaluator.build(model);
+    const wider = [sketch('s', rectOn('XY', 0, 0, 0, 3000, 1000)), model[1]];
+    const out = evaluator.build(wider);
+    expect(out.results.map((x) => x.id)).toEqual(['s', 'e']);
+    expect(ok(out.results[1]).volumeMm3).toBeCloseTo(3000 * 1000 * 500, 3);
+    evaluator.dispose();
+  });
+});

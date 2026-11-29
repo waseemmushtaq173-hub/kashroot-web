@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Box, ChevronDown, ChevronRight, Cylinder, Eye, EyeOff, Loader2, Move3d, PackageOpen, Square, SquaresIntersect, SquaresSubtract, SquaresUnite } from 'lucide-react';
+import { AlertTriangle, ArrowUpFromLine, Box, ChevronDown, ChevronRight, Cylinder, Eye, EyeOff, Loader2, Move3d, PackageOpen, PenLine, RotateCw, Square, SquaresIntersect, SquaresSubtract, SquaresUnite } from 'lucide-react';
 import { useState } from 'react';
 
 import { PanelHeader } from '@/features/cad/components/PanelHeader';
@@ -26,6 +26,12 @@ function FeatureIcon({ feature, className }: { feature: Feature; className: stri
       return <Box className={className} aria-hidden />;
     case 'cylinder':
       return <Cylinder className={className} aria-hidden />;
+    case 'sketch':
+      return <PenLine className={className} aria-hidden />;
+    case 'extrude':
+      return <ArrowUpFromLine className={className} aria-hidden />;
+    case 'revolve':
+      return <RotateCw className={className} aria-hidden />;
     case 'shell':
       return <PackageOpen className={className} aria-hidden />;
     case 'transform':
@@ -124,7 +130,7 @@ function FeatureList() {
     return (
       <div className="rounded-md border border-dashed border-forest-line px-3 py-3 text-xs text-ink-soft">
         <p className="font-medium text-ink">No features yet.</p>
-        <p className="mt-1">Add a box or a cylinder from the toolbar, then combine, hollow or move them. Sketch, extrude and revolve arrive in phase 4.</p>
+        <p className="mt-1">Add a box, a cylinder or a sketch from the toolbar. Extrude or revolve sketches into solids, then combine, hollow or move them.</p>
       </div>
     );
   }

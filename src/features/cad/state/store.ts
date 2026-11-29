@@ -31,7 +31,10 @@ import {
   type FeatureType,
   type ParamRecord,
   type ParamValue,
+  type SketchParams,
+  type SketchProfile,
 } from '@/features/cad/documents/features';
+import { convertProfile } from '@/features/cad/documents/sketch';
 import { bodyIds, consumersOf, downstreamOf, validateGraph } from '@/features/cad/documents/graph';
 import type { KernelStatus } from '@/features/cad/engine/KernelClient';
 import type { Bounds, KernelErrorCode } from '@/features/cad/engine/protocol';
@@ -244,9 +247,13 @@ export function createCadStore(options: CadStoreOptions = {}) {
       ...tidySelection(entry.features, s),
     });
 
-    const visibleBodies = () => {
+    /** Bodies that are shown, of one kind: sketches (for Extrude and Revolve) or solids (for everything else). */
+    const visibleBodies = (kind: 'sketch' | 'solid') => {
       const { features } = get();
-      return bodyIds(features).filter((id) => features.find((f) => f.id === id)?.visible);
+      return bodyIds(features).filter((id) => {
+        const f = features.find((x) => x.id === id);
+        return f?.visible && (f.type === 'sketch') === (kind === 'sketch');
+      });
     };
 
     return {
@@ -290,9 +297,11 @@ export function createCadStore(options: CadStoreOptions = {}) {
         if (type === 'box' || type === 'cylinder') {
           const bodies = new Set(bodyIds(s.features));
           params.x = placementX(s.featureStatus, type === 'cylinder' ? Number(info.defaults.radius) : 0, bodies);
+        } else if (type === 'sketch') {
+          params.u = placementX(s.featureStatus, 0, new Set(bodyIds(s.features)));
         } else {
-          // Start from the selected solid when there is one, else the most recent.
-          const bodies = visibleBodies();
+          // Start from the selected body when there is one, else the most recent.
+          const bodies = visibleBodies(type === 'extrude' || type === 'revolve' ? 'sketch' : 'solid');
           const selected = s.selection?.kind === 'feature' && bodies.includes(s.selection.id) ? s.selection.id : undefined;
           params.target = selected ?? bodies[bodies.length - 1] ?? '';
         }
@@ -302,7 +311,16 @@ export function createCadStore(options: CadStoreOptions = {}) {
       },
       setDraftParam: (key, value) => {
         const draft = get().draft;
-        if (!draft || !(key in FEATURE_INFO[draft.type].defaults)) return;
+        if (!draft) return;
+        // A sketch takes only the settings of its current outline kind: a circle has no width.
+        const known = key in draft.params || (draft.type !== 'sketch' && key in FEATURE_INFO[draft.type].defaults);
+        if (!known) return;
+        if (draft.type === 'sketch' && key === 'profile') {
+          // Another kind of outline: keep the plane, and the size and place as closely as possible.
+          const params = convertProfile(draft.params as SketchParams, value as SketchProfile) as unknown as ParamRecord;
+          set({ draft: { ...draft, params } });
+          return;
+        }
         let params = { ...draft.params, [key]: value };
         // A solid cannot be both the target and a tool.
         if (draft.type === 'boolean' && key === 'target') params = { ...params, tools: (params.tools as string[]).filter((t) => t !== value) };
@@ -343,7 +361,11 @@ export function createCadStore(options: CadStoreOptions = {}) {
         const { features } = get();
         const feature = features.find((f) => f.id === id);
         if (!feature) return { ok: false, error: 'That feature no longer exists.' };
-        const checked = validateParams(feature.type, { ...(feature.params as ParamRecord), [key]: value });
+        const next0 =
+          feature.type === 'sketch' && key === 'profile'
+            ? (convertProfile(feature.params, value as SketchProfile) as unknown as ParamRecord)
+            : { ...(feature.params as ParamRecord), [key]: value };
+        const checked = validateParams(feature.type, next0);
         if (!checked.ok) return checked;
         const parsed = FeatureSchema.safeParse({ ...feature, params: checked.params });
         if (!parsed.success) return { ok: false, error: 'These settings are not valid.' };

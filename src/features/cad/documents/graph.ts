@@ -8,6 +8,7 @@
  *    always has every input ready, and a loop is impossible.
  * 2. A feature is the input of at most one operation. A solid that went
  *    into a Cut is part of that Cut; it cannot also go into a Union.
+ * 3. Extrude and Revolve take a sketch; every other operation takes solids.
  *
  * Features that are no one's input are the model's bodies: the solids you
  * see. Inputs stay editable, and the operations built from them follow.
@@ -20,6 +21,8 @@ export function featureInputs(feature: Feature): string[] {
       return [feature.params.target, ...feature.params.tools];
     case 'shell':
     case 'transform':
+    case 'extrude':
+    case 'revolve':
       return [feature.params.target];
     default:
       return [];
@@ -57,9 +60,14 @@ export function downstreamOf(features: readonly Feature[], id: string): Set<stri
   return out;
 }
 
+/** Extrude and Revolve are built from a sketch; every other operation from solids. */
+export function needsSketchInputs(feature: Pick<Feature, 'type'>): boolean {
+  return feature.type === 'extrude' || feature.type === 'revolve';
+}
+
 export type GraphCheck = { ok: true } | { ok: false; error: string };
 
-/** Check the two rules above, plus unique ids. Messages name features as people see them. */
+/** Check the rules above, plus unique ids. Messages name features as people see them. */
 export function validateGraph(features: readonly Feature[]): GraphCheck {
   const index = new Map<string, number>();
   for (const [i, f] of features.entries()) {
@@ -74,6 +82,11 @@ export function validateGraph(features: readonly Feature[]): GraphCheck {
       const at = index.get(input);
       if (at === undefined) return { ok: false, error: `${f.name} needs a solid that is not in the model.` };
       if (at >= i) return { ok: false, error: `${f.name} needs ${features[at].name}, which comes after it.` };
+      const source = features[at];
+      if (needsSketchInputs(f) && source.type !== 'sketch') return { ok: false, error: `${f.name} needs a sketch, and ${source.name} is a solid.` };
+      if (!needsSketchInputs(f) && source.type === 'sketch') {
+        return { ok: false, error: `${f.name} needs solids, and ${source.name} is a sketch. Extrude or revolve it first.` };
+      }
       const other = usedBy.get(input);
       if (other) return { ok: false, error: `${features[at].name} is already part of ${other}.` };
       usedBy.set(input, f.name);

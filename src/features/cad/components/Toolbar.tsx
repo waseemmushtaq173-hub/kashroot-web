@@ -130,15 +130,18 @@ export function Toolbar() {
   const projectName = useCad((s) => s.projectName);
   const undoLabel = useCad((s) => s.past[s.past.length - 1]?.label);
   const redoLabel = useCad((s) => s.future[0]?.label);
-  const bodyCount = useCad((s) => {
+  // Shown bodies of each kind, as one string so the selector result is stable between renders.
+  const counts = useCad((s) => {
     const ids = new Set(bodyIds(s.features));
-    return s.features.filter((f) => ids.has(f.id) && f.visible).length;
+    const shown = s.features.filter((f) => ids.has(f.id) && f.visible);
+    return `${shown.filter((f) => f.type !== 'sketch').length}:${shown.filter((f) => f.type === 'sketch').length}`;
   });
+  const [solidCount, sketchCount] = counts.split(':').map(Number);
 
   const blockedOf = (tool: ToolDef): string | undefined => {
     if (tool.id === 'undo' && !undoLabel) return 'Nothing to undo.';
     if (tool.id === 'redo' && !redoLabel) return 'Nothing to redo.';
-    if (tool.needs && bodyCount < tool.needs.bodies) return tool.needs.reason;
+    if (tool.needs && (tool.needs.kind === 'sketch' ? sketchCount : solidCount) < tool.needs.count) return tool.needs.reason;
     return undefined;
   };
   const labelOf = (id: ToolId): string | undefined => {
@@ -148,7 +151,7 @@ export function Toolbar() {
   };
 
   const pressedOf = (id: ToolId): boolean | undefined => {
-    if (['select', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'move'].includes(id)) return activeTool === id;
+    if (['select', 'box', 'cylinder', 'sketch', 'extrude', 'revolve', 'union', 'cut', 'intersect', 'shell', 'move'].includes(id)) return activeTool === id;
     if (id === 'grid') return showGrid;
     if (id === 'axes') return showAxes;
     if (id === 'settings') return settingsOpen;
@@ -159,7 +162,7 @@ export function Toolbar() {
   const run = (id: ToolId) => {
     const s = api.getState();
     if (id === 'select') s.cancelDraft();
-    else if (id === 'box' || id === 'cylinder') s.startDraft(id);
+    else if (id === 'box' || id === 'cylinder' || id === 'sketch' || id === 'extrude' || id === 'revolve') s.startDraft(id);
     else if (id === 'union' || id === 'cut' || id === 'intersect') s.startDraft('boolean', { op: id });
     else if (id === 'shell') s.startDraft('shell');
     else if (id === 'move') s.startDraft('transform');
