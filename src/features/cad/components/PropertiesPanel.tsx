@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-import { DraftForm, FeatureProperties } from '@/features/cad/components/FeatureForms';
+import { DraftForm, FeatureProperties, NameField } from '@/features/cad/components/FeatureForms';
 import { PanelHeader } from '@/features/cad/components/PanelHeader';
 import { axisName, datumById, planeYAxis, type DatumId } from '@/features/cad/datums';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
@@ -48,15 +48,18 @@ function DatumProperties({ id }: { id: DatumId }) {
 }
 
 function WorkspaceProperties() {
+  const api = useCadStoreApi();
   const gridMm = useCad((s) => s.gridMm);
   const snap = useCad((s) => s.snap);
   const featureCount = useCad((s) => s.features.length);
+  const projectName = useCad((s) => s.projectName);
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-base font-semibold text-ink">Untitled project</h3>
+        <h3 className="text-base font-semibold text-ink">{projectName}</h3>
         <p className="text-xs text-ink-soft">Nothing selected. Pick a plane or a solid in the model tree or in the view.</p>
       </div>
+      <NameField key={projectName} id="cad-project-name" label="Project name" value={projectName} onRename={(name) => api.getState().renameProject(name)} />
       <dl className="divide-y divide-forest-line/60 border-y border-forest-line/60">
         <Row label="Units">millimetres</Row>
         <Row label="Up axis">+Z</Row>

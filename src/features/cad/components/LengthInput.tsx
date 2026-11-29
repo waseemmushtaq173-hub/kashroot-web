@@ -1,30 +1,35 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { formatNumber, parseLength, type LengthRules, type Millimetres } from '@/features/cad/types/units';
+import { formatNumber, parseAngle, parseLength, type LengthRules, type Millimetres } from '@/features/cad/types/units';
 import { cx } from '@/features/cad/utils/cx';
 
-interface Props {
+type Parsed = { ok: true; value: number } | { ok: false; error: string };
+
+interface NumericProps {
   id: string;
   label: string;
-  valueMm: Millimetres;
-  onCommit: (mm: Millimetres) => void;
-  rules?: LengthRules;
+  value: number;
+  onCommit: (value: number) => void;
+  parse: (text: string) => Parsed;
+  unit: string;
   hint?: string;
   /** Told whenever the field turns invalid (a typed value was refused) or valid again. */
   onValidityChange?: (valid: boolean) => void;
 }
 
 /**
- * A length field in millimetres. Accepts "12000", "12,000", "12 m" or
- * "250 cm"; the value is applied on Enter or when the field loses focus, and
- * only if it passes the checks. Escape puts the last good value back.
+ * A number field with a unit. The value is applied on Enter or when the
+ * field loses focus, and only if it passes the checks. Escape puts the last
+ * good value back.
  */
-export function LengthInput({ id, label, valueMm, onCommit, rules, hint, onValidityChange }: Props) {
+function NumericInput({ id, label, value, onCommit, parse, unit, hint, onValidityChange }: NumericProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setErrorState] = useState<string | null>(null);
-  const shown = draft ?? formatNumber(valueMm);
+  // Escape blurs the field; this stops that blur from applying the text Escape just threw away.
+  const discarding = useRef(false);
+  const shown = draft ?? formatNumber(value);
   const describedBy = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
 
   const setError = (message: string | null) => {
@@ -33,15 +38,19 @@ export function LengthInput({ id, label, valueMm, onCommit, rules, hint, onValid
   };
 
   const commit = () => {
+    if (discarding.current) {
+      discarding.current = false;
+      return;
+    }
     if (draft === null) return;
-    const result = parseLength(draft, rules);
+    const result = parse(draft);
     if (!result.ok) {
       setError(result.error);
       return;
     }
     setError(null);
     setDraft(null);
-    onCommit(result.mm);
+    onCommit(result.value);
   };
 
   return (
@@ -69,8 +78,9 @@ export function LengthInput({ id, label, valueMm, onCommit, rules, hint, onValid
               e.preventDefault();
               commit();
             } else if (e.key === 'Escape') {
+              discarding.current = true;
               setDraft(null);
-              setError(null);
+              if (error !== null) setError(null);
               e.currentTarget.blur();
             }
           }}
@@ -79,7 +89,7 @@ export function LengthInput({ id, label, valueMm, onCommit, rules, hint, onValid
             error ? 'border-red-500 focus:ring-red-200' : 'border-forest-line focus:border-forest focus:ring-forest/20',
           )}
         />
-        <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-ink-soft">mm</span>
+        <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-ink-soft">{unit}</span>
       </div>
       {error ? (
         <p id={`${id}-error`} role="alert" className="text-xs text-red-700">
@@ -91,5 +101,56 @@ export function LengthInput({ id, label, valueMm, onCommit, rules, hint, onValid
         </p>
       ) : null}
     </div>
+  );
+}
+
+interface LengthProps {
+  id: string;
+  label: string;
+  valueMm: Millimetres;
+  onCommit: (mm: Millimetres) => void;
+  rules?: LengthRules;
+  hint?: string;
+  onValidityChange?: (valid: boolean) => void;
+}
+
+/** A length in millimetres. Accepts "12000", "12,000", "12 m" or "250 cm". */
+export function LengthInput({ valueMm, rules, ...rest }: LengthProps) {
+  return (
+    <NumericInput
+      {...rest}
+      value={valueMm}
+      unit="mm"
+      parse={(text) => {
+        const r = parseLength(text, rules);
+        return r.ok ? { ok: true, value: r.mm } : r;
+      }}
+    />
+  );
+}
+
+interface AngleProps {
+  id: string;
+  label: string;
+  valueDeg: number;
+  onCommit: (deg: number) => void;
+  minDeg?: number;
+  maxDeg?: number;
+  hint?: string;
+  onValidityChange?: (valid: boolean) => void;
+}
+
+/** An angle in degrees. Accepts "90", "-45" or "22.5°". */
+export function AngleInput({ valueDeg, minDeg, maxDeg, ...rest }: AngleProps) {
+  return (
+    <NumericInput
+      {...rest}
+      value={valueDeg}
+      unit="°"
+      parse={(text) => {
+        const r = parseAngle(text, minDeg, maxDeg);
+        return r.ok ? { ok: true, value: r.deg } : r;
+      }}
+    />
   );
 }

@@ -4,7 +4,7 @@ KashForge is Kashroot's browser CAD workspace for agricultural engineering, star
 
 ## Three rules
 
-1. **The features are the model.** Everything on screen can be rebuilt from them: each feature's type, parameters and, from phase 3, the features it builds on. Meshes are display caches and are never saved as the model.
+1. **The features are the model.** Everything on screen can be rebuilt from them: each feature's type, parameters and the features it is built from. Meshes are display caches and are never saved as the model.
 2. **OpenCASCADE runs only in a Web Worker.** Heavy geometry never freezes the screen, and a worker crash loses no work: a new worker rebuilds from the features.
 3. **Three.js only draws.** Volumes, areas and exports come from the exact solids, never from triangles.
 
@@ -26,6 +26,29 @@ KashForge is Kashroot's browser CAD workspace for agricultural engineering, star
 4. In the worker, `Evaluator` rebuilds only features whose geometry key changed. It checks each solid with OCCT's `BRepCheck_Analyzer`, measures volume and area, and tessellates with tolerances that scale with the part.
 5. Triangle buffers go back by transfer, not copy. `MeshCache` turns them into three.js geometries, and the store records each feature's status.
 6. A failure becomes an error result with a readable message, for example "OpenCASCADE could not build this shape (Standard_ConstructionError)". The last good solid stays on screen.
+
+## Operations and the dependency graph
+
+Primitives (box, cylinder) make a solid from numbers. Operations make a solid from earlier features:
+
+| Operation | OCCT algorithm | Notes |
+| --- | --- | --- |
+| Union, Cut, Intersect | `BRepAlgoAPI_Fuse`, `Cut`, `Common` | One target and up to 20 tools. OCCT's clean-up merges coplanar faces. An empty result says why ("Nothing is left", "do not overlap"). |
+| Shell, closed | `BRepOffsetAPI_MakeOffsetShape`, then Cut | The solid minus an inward offset of itself: walls, floor and roof. OCCT's thick-solid call with no face removed returns only the inner solid, so it is not used here. |
+| Shell, one side open | `BRepOffsetAPI_MakeThickSolid` | Removes the flat face on that side. Walls grow inward and the outer size stays. A wall too thick for the solid is refused with a message first. |
+| Move | `BRepBuilderAPI_Transform` | Turns about a vertical line through the footprint centre, then shifts. Works on a clone, because Replicad's translate and rotate free the shape they are called on. |
+
+`documents/graph.ts` holds two rules: inputs come earlier in the feature list, so loops are impossible; and each feature is the input of at most one operation. Features that are no one's input are the **bodies**, the solids drawn and picked in the view. The inputs of an operation stay selectable in the tree; when selected, one is drawn as a see-through ghost, and editing it rebuilds everything built from it. A feature that is part of an operation cannot be deleted on its own.
+
+The evaluator's cache key for a feature is its own parameters plus its inputs' keys, so an edit rebuilds exactly the features downstream of it. A feature whose input failed reports which input, instead of using stale geometry. Hollow a solid before cutting openings in it: OCCT's offset fails on a solid that already has a door cut through a wall, and the message says so.
+
+## Undo history
+
+Every change to the model goes through the store's `commit`: adding, editing, renaming, hiding, deleting, renaming the project and New project. Each records the model as it was, as one labelled step ("Undo Add Box 1"). Feature lists are replaced, never mutated, so a step holds a reference, not a copy. The last 200 steps are kept. Ctrl/⌘+Z undoes; Ctrl/⌘+Shift+Z and Ctrl+Y redo. Inside a text field the browser's own text undo applies.
+
+## Project file
+
+`documents/document.ts` defines the native file: `format: "kashforge"`, `schemaVersion: 1`, the project name, units (`mm`), up axis (`Z`), timestamps and the feature list. Each feature has an id, name, visibility, an optional material reference, its type and its parameters. Loading parses the JSON, refuses other formats and newer schema versions with a reason, runs `MIGRATIONS` step by step for older ones, checks everything against the schema, and checks the dependency graph. Saving it to an account and opening it are phase 6. The format and the load path are built and tested now.
 
 ## OpenCASCADE in the browser
 
@@ -54,10 +77,9 @@ KashForge is Kashroot's browser CAD workspace for agricultural engineering, star
 | `viewport/` | Canvas, grid, axes, datum planes, solids, camera rig, cursor tracker, WebGL guard | Phase 1 |
 | `state/` | Workspace store and provider | Phase 1 |
 | `types/`, `utils/` | Units and length parsing; grid snapping; camera maths | Phase 1 |
-| `documents/` | Feature types, schemas, limits and keys; the full versioned document in phase 3 | Phase 2 |
+| `documents/` | Feature types and schemas (`features.ts`), the dependency graph (`graph.ts`) and the project file with migrations (`document.ts`) | Phase 2–3 |
 | `engine/` | Message protocol, evaluator, geometry helpers, `KernelClient`, mesh cache, `KernelProvider` | Phase 2 |
 | `workers/` | The geometry worker | Phase 2 |
-| `operations/` | Typed commands with undo and redo | Phase 3 |
 | `modules/coldstore/` | Cold-store chamber generator | Phase 5 |
 | `exporters/` | STEP, STL, GLB and native JSON | Phase 6 |
 
@@ -68,8 +90,8 @@ KashForge is Kashroot's browser CAD workspace for agricultural engineering, star
 | 0 | Audit and plan | Done |
 | 1 | Workspace, viewport, datum planes, grid and snapping | Done |
 | 2 | OpenCASCADE in a worker; box and cylinder as real, editable solids | Done |
-| 3 | Versioned document, commands, undo and redo | Next |
-| 4 | Sketches, extrude, revolve, Booleans, measuring | Planned |
+| 3 | Project file, dependency graph, undo and redo; Union, Cut, Intersect, Shell, Move | Done |
+| 4 | Sketches, extrude, revolve, fillet and chamfer, measuring | Next |
 | 5 | Cold-store designer | Planned |
 | 6 | Save, autosave, versions, exports | Planned |
 | 7 | Hardening, performance, beta | Planned |
@@ -80,7 +102,7 @@ KashForge is Kashroot's browser CAD workspace for agricultural engineering, star
 - CAD persists through Supabase like the rest of the site, not through kashroot-api.
 - The new tests run in CI.
 - The product is named KashForge.
-- **Waiting for sign-off:** the worker-only security policy above. The owner approved adding `'wasm-unsafe-eval'` to the site-wide policy. That turned out to be unnecessary, but not sufficient on its own either: the kernel also needs `'unsafe-eval'`. The worker-only policy keeps pages strict instead.
+- The worker-only security policy above, instead of adding `'wasm-unsafe-eval'` to the site-wide policy. That site-wide change would not have been enough on its own, because the kernel also needs `'unsafe-eval'`; the worker-only policy gives both to worker scripts while pages stay strict.
 
 ## Still to do
 
@@ -92,6 +114,8 @@ KashForge is Kashroot's browser CAD workspace for agricultural engineering, star
 | --- | --- | --- |
 | `tests/cad-units.spec.ts` | Length parsing and formatting, volumes, areas | Nothing |
 | `tests/cad-model.spec.ts` | Grid, datums, camera maths, tool phases, features, store | Nothing |
-| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes, meshes, validity, the evaluator cache, kernel errors | Nothing |
+| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
 | `tests/cad-client.spec.ts` | `KernelClient` with a fake worker: merged edits, timeouts, stalls, crashes, restart limit, Retry | Nothing |
+| `tests/cad-document.spec.ts` | The dependency graph rules; the project file: round trip, refusals, migrations | Nothing |
+| `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store | Nothing |
 | `tests/cad-workspace.spec.ts` | The workspace in a browser under the production security policy, plus `/studio` | A running site (`KR_BASE_URL`) |

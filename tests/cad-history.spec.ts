@@ -1,0 +1,164 @@
+/**
+ * KashForge's undo history and model editing rules, on the workspace store:
+ * every change is one undo step, operations take solids that are free, and
+ * nothing that another feature is built from can be deleted on its own.
+ * Pure: no browser.
+ * Run: npx playwright test tests/cad-history.spec.ts
+ */
+import { expect, test } from '@playwright/test';
+
+import { parseDocument, serializeDocument } from '@/features/cad/documents/document';
+import { createCadStore, HISTORY_LIMIT, statusesAfterChange, type FeatureStatus } from '@/features/cad/state/store';
+import type { Feature } from '@/features/cad/documents/features';
+
+type Store = ReturnType<typeof createCadStore>;
+
+function add(store: Store, type: 'box' | 'cylinder', params: Record<string, number> = {}) {
+  store.getState().startDraft(type);
+  for (const [k, v] of Object.entries(params)) store.getState().setDraftParam(k, v);
+  const r = store.getState().commitDraft();
+  if (!r.ok) throw new Error(r.error);
+  return r.id;
+}
+
+function apply(store: Store, type: 'boolean' | 'shell' | 'transform', params: Record<string, number | string | string[]>) {
+  store.getState().startDraft(type, params);
+  const r = store.getState().commitDraft();
+  if (!r.ok) throw new Error(r.error);
+  return r.id;
+}
+
+const names = (store: Store) => store.getState().features.map((f) => f.name);
+
+test('every change is one undo step, and redo replays it', () => {
+  const store = createCadStore();
+  add(store, 'box');
+  add(store, 'cylinder');
+  expect(names(store)).toEqual(['Box 1', 'Cylinder 1']);
+  expect(store.getState().past.map((h) => h.label)).toEqual(['Add Box 1', 'Add Cylinder 1']);
+
+  store.getState().undo();
+  expect(names(store)).toEqual(['Box 1']);
+  expect(store.getState().future[0].label).toBe('Add Cylinder 1');
+  store.getState().undo();
+  expect(names(store)).toEqual([]);
+  store.getState().undo();
+  expect(names(store)).toEqual([]);
+
+  store.getState().redo();
+  store.getState().redo();
+  expect(names(store)).toEqual(['Box 1', 'Cylinder 1']);
+  expect(store.getState().future).toEqual([]);
+});
+
+test('a new change after undo drops the redo steps', () => {
+  const store = createCadStore();
+  add(store, 'box');
+  store.getState().undo();
+  add(store, 'cylinder');
+  expect(store.getState().future).toEqual([]);
+  expect(names(store)).toEqual(['Cylinder 1']);
+});
+
+test('edits, renames, hiding and new project are all undoable', () => {
+  const store = createCadStore();
+  const id = add(store, 'box');
+  store.getState().updateFeatureParam(id, 'length', 5000);
+  store.getState().renameFeature(id, 'Chamber');
+  store.getState().setFeatureVisible(id, false);
+  store.getState().renameProject('Sopore store');
+  store.getState().newProject();
+  expect(store.getState().features).toEqual([]);
+  expect(store.getState().projectName).toBe('Untitled project');
+  expect(store.getState().past.slice(-5).map((h) => h.label)).toEqual(['Change Box 1', 'Rename Box 1', 'Hide Chamber', 'Rename project', 'New project']);
+
+  // Back past New project, Rename project and Hide: the chamber as it was after its rename.
+  for (let i = 0; i < 3; i++) store.getState().undo();
+  const f = store.getState().features[0] as Extract<Feature, { type: 'box' }>;
+  expect(f.name).toBe('Chamber');
+  expect(f.params.length).toBe(5000);
+  expect(f.visible).toBe(true);
+});
+
+test('undo marks changed features and everything built from them as rebuilding', () => {
+  const store = createCadStore();
+  const room = add(store, 'box', { length: 12000, width: 8000, height: 5000 });
+  const walls = apply(store, 'shell', { target: room, thickness: 100 });
+  const ok: FeatureStatus = { state: 'ok', key: 'k', volumeMm3: 1, areaMm2: 1, bounds: { min: [0, 0, 0], max: [1, 1, 1] } };
+  const statuses = { [room]: ok, [walls]: ok };
+  const before = store.getState().features;
+  const after = before.map((f) => (f.id === room ? ({ ...f, params: { ...f.params, height: 6000 } } as Feature) : f));
+  const next = statusesAfterChange(before, after, statuses);
+  expect(next[room].state).toBe('building');
+  expect(next[walls].state).toBe('building');
+  expect(next[walls]).toMatchObject({ lastOk: { state: 'ok' } });
+});
+
+test('operations take free solids: the selected one first, never the same solid twice', () => {
+  const store = createCadStore();
+  const a = add(store, 'box');
+  const b = add(store, 'box');
+  store.getState().select({ kind: 'feature', id: a });
+  store.getState().startDraft('boolean', { op: 'cut' });
+  expect(store.getState().draft?.params.target).toBe(a);
+  expect(store.getState().activeTool).toBe('cut');
+  store.getState().setDraftParam('tools', [b]);
+  store.getState().setDraftParam('target', b);
+  expect(store.getState().draft?.params.tools).toEqual([]);
+  expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'Pick at least one tool solid.' });
+
+  store.getState().setDraftParam('target', a);
+  store.getState().setDraftParam('tools', [b]);
+  const cutId = store.getState().commitDraft();
+  expect(cutId.ok).toBe(true);
+  expect(names(store)).toEqual(['Box 1', 'Box 2', 'Cut 1']);
+
+  // Box 1 is now part of Cut 1: another operation cannot take it.
+  store.getState().startDraft('shell', { target: a });
+  expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'Box 1 is already part of Cut 1.' });
+});
+
+test('a solid that is part of an operation cannot be deleted on its own; deleting the operation frees it', () => {
+  const store = createCadStore();
+  const room = add(store, 'box');
+  const walls = apply(store, 'shell', { target: room, thickness: 100 });
+  expect(store.getState().removeFeature(room)).toEqual({ ok: false, error: 'Box 1 is part of Shell 1. Delete Shell 1 first.' });
+  expect(store.getState().removeFeature(walls).ok).toBe(true);
+  expect(names(store)).toEqual(['Box 1']);
+  store.getState().undo();
+  expect(names(store)).toEqual(['Box 1', 'Shell 1']);
+});
+
+test('the inputs of an operation stay selectable for editing, even though they are not drawn', () => {
+  const store = createCadStore();
+  const room = add(store, 'box');
+  apply(store, 'shell', { target: room, thickness: 100 });
+  store.getState().select({ kind: 'feature', id: room });
+  expect(store.getState().selection).toEqual({ kind: 'feature', id: room });
+  expect(store.getState().updateFeatureParam(room, 'height', 3000).ok).toBe(true);
+});
+
+test(`history keeps the last ${HISTORY_LIMIT} steps`, () => {
+  const store = createCadStore();
+  const id = add(store, 'box');
+  for (let i = 1; i <= HISTORY_LIMIT + 20; i++) store.getState().updateFeatureParam(id, 'length', 1000 + i);
+  expect(store.getState().past).toHaveLength(HISTORY_LIMIT);
+});
+
+test('the model saves to a project file and loads back, starting a fresh history', () => {
+  const store = createCadStore();
+  const room = add(store, 'box', { length: 12000 });
+  apply(store, 'shell', { target: room, thickness: 150, open: 'top' });
+  store.getState().renameProject('Shopian CA store');
+  const text = serializeDocument(store.getState().toDocument());
+
+  const parsed = parseDocument(text);
+  if (!parsed.ok) throw new Error(parsed.error);
+  const other = createCadStore();
+  add(other, 'cylinder');
+  other.getState().loadDocument(parsed.doc);
+  expect(other.getState().projectName).toBe('Shopian CA store');
+  expect(other.getState().features).toEqual(store.getState().features);
+  expect(other.getState().past).toEqual([]);
+  expect(Object.values(other.getState().featureStatus).every((s) => s.state === 'building')).toBe(true);
+});

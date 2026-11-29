@@ -6,7 +6,7 @@
  * phase's tools are implemented and tested.
  */
 
-export const CURRENT_PHASE = 2;
+export const CURRENT_PHASE = 3;
 
 export type ToolId =
   | 'new'
@@ -24,13 +24,15 @@ export type ToolId =
   | 'union'
   | 'cut'
   | 'intersect'
+  | 'shell'
+  | 'move'
   | 'measure'
   | 'fit'
   | 'grid'
   | 'axes'
   | 'settings';
 
-export type ToolGroup = 'file' | 'edit' | 'create' | 'combine' | 'inspect' | 'view';
+export type ToolGroup = 'file' | 'edit' | 'create' | 'combine' | 'modify' | 'inspect' | 'view';
 
 export interface ToolDef {
   id: ToolId;
@@ -41,6 +43,8 @@ export interface ToolDef {
   /** What the tool does, shown as its tooltip. */
   hint: string;
   shortcut?: string;
+  /** What the model must hold before the tool can run, in words for its tooltip. */
+  needs?: { bodies: number; reason: string };
 }
 
 export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
@@ -48,26 +52,29 @@ export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
   edit: 'Edit',
   create: 'Create',
   combine: 'Combine',
+  modify: 'Modify',
   inspect: 'Inspect',
   view: 'View',
 };
 
 export const TOOLS: readonly ToolDef[] = [
-  { id: 'new', label: 'New', group: 'file', phase: 3, hint: 'Start a new, empty project.' },
+  { id: 'new', label: 'New', group: 'file', phase: 3, hint: 'Start a new, empty project. Undo brings the old one back.' },
   { id: 'open', label: 'Open', group: 'file', phase: 6, hint: 'Open a saved project.' },
   { id: 'save', label: 'Save', group: 'file', phase: 6, hint: 'Save this project to your account.' },
   { id: 'export', label: 'Export', group: 'file', phase: 6, hint: 'Download as STEP, STL, GLB or Kashroot JSON.' },
-  { id: 'undo', label: 'Undo', group: 'edit', phase: 3, hint: 'Undo the last change.' },
-  { id: 'redo', label: 'Redo', group: 'edit', phase: 3, hint: 'Redo the change you undid.' },
-  { id: 'select', label: 'Select', group: 'edit', phase: 1, hint: 'Pick planes, and later faces, edges and features.', shortcut: 'Esc clears' },
+  { id: 'undo', label: 'Undo', group: 'edit', phase: 3, hint: 'Undo the last change.', shortcut: 'Ctrl+Z' },
+  { id: 'redo', label: 'Redo', group: 'edit', phase: 3, hint: 'Redo the change you undid.', shortcut: 'Ctrl+Shift+Z' },
+  { id: 'select', label: 'Select', group: 'edit', phase: 1, hint: 'Pick solids and planes in the view or the model tree.', shortcut: 'Esc clears' },
   { id: 'sketch', label: 'Sketch', group: 'create', phase: 4, hint: 'Draw lines, rectangles, circles and arcs on a plane.' },
   { id: 'extrude', label: 'Extrude', group: 'create', phase: 4, hint: 'Push a sketch into a solid.' },
   { id: 'revolve', label: 'Revolve', group: 'create', phase: 4, hint: 'Spin a sketch round an axis into a solid.' },
   { id: 'box', label: 'Box', group: 'create', phase: 2, hint: 'Add a box from length, width and height.' },
   { id: 'cylinder', label: 'Cylinder', group: 'create', phase: 2, hint: 'Add a cylinder from radius and height.' },
-  { id: 'union', label: 'Union', group: 'combine', phase: 4, hint: 'Join solids into one.' },
-  { id: 'cut', label: 'Cut', group: 'combine', phase: 4, hint: 'Remove one solid from another.' },
-  { id: 'intersect', label: 'Intersect', group: 'combine', phase: 4, hint: 'Keep only where solids overlap.' },
+  { id: 'union', label: 'Union', group: 'combine', phase: 3, hint: 'Join solids into one.', needs: { bodies: 2, reason: 'Needs two solids.' } },
+  { id: 'cut', label: 'Cut', group: 'combine', phase: 3, hint: 'Remove one solid from another, for example a door opening.', needs: { bodies: 2, reason: 'Needs two solids.' } },
+  { id: 'intersect', label: 'Intersect', group: 'combine', phase: 3, hint: 'Keep only where solids overlap.', needs: { bodies: 2, reason: 'Needs two solids.' } },
+  { id: 'shell', label: 'Shell', group: 'modify', phase: 3, hint: 'Hollow a solid into walls of a set thickness, closed or with one side open.', needs: { bodies: 1, reason: 'Needs a solid.' } },
+  { id: 'move', label: 'Move', group: 'modify', phase: 3, hint: 'Move a solid and turn it about a vertical axis.', needs: { bodies: 1, reason: 'Needs a solid.' } },
   { id: 'measure', label: 'Measure', group: 'inspect', phase: 4, hint: 'Measure distances, volume and area.' },
   { id: 'fit', label: 'Fit view', group: 'view', phase: 1, hint: 'Frame everything in the view.', shortcut: 'F' },
   { id: 'grid', label: 'Grid', group: 'view', phase: 1, hint: 'Show or hide the floor grid.', shortcut: 'G' },

@@ -46,10 +46,16 @@ test.describe('KashForge workspace', () => {
     await expect(page).toHaveTitle(/KashForge/);
     await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible();
 
-    for (const id of ['select', 'box', 'cylinder', 'fit', 'grid', 'axes', 'settings']) {
+    for (const id of ['new', 'select', 'box', 'cylinder', 'fit', 'grid', 'axes', 'settings']) {
       await expect(page.locator(`[data-tool="${id}"]`), id).toBeEnabled();
     }
-    const later: [string, number][] = [['new', 3], ['undo', 3], ['redo', 3], ['sketch', 4], ['extrude', 4], ['revolve', 4], ['union', 4], ['cut', 4], ['intersect', 4], ['measure', 4], ['open', 6], ['save', 6], ['export', 6]];
+    // Built, but waiting for something to work on: disabled with the reason as the tooltip.
+    for (const [id, reason] of [['undo', 'Nothing to undo.'], ['redo', 'Nothing to redo.'], ['cut', 'Needs two solids.'], ['shell', 'Needs a solid.'], ['move', 'Needs a solid.']]) {
+      const button = page.locator(`[data-tool="${id}"]`);
+      await expect(button, id).toBeDisabled();
+      await expect(button, id).toHaveAttribute('title', new RegExp(`${reason}$`));
+    }
+    const later: [string, number][] = [['sketch', 4], ['extrude', 4], ['revolve', 4], ['measure', 4], ['open', 6], ['save', 6], ['export', 6]];
     for (const [id, phase] of later) {
       const button = page.locator(`[data-tool="${id}"]`);
       await expect(button, id).toBeDisabled();
@@ -100,7 +106,7 @@ test.describe('KashForge workspace', () => {
     expect(errors).toEqual([]);
   });
 
-  test('the create form refuses bad sizes; a cylinder is picked in the view; delete asks first', async ({ page }) => {
+  test('the create form refuses bad sizes; a cylinder is picked in the view; delete is undoable', async ({ page }) => {
     const errors = watchErrors(page);
     await openStudio(page);
     await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
@@ -127,9 +133,81 @@ test.describe('KashForge workspace', () => {
     await page.mouse.click(centre.x, centre.y);
     await expect(page.getByText('Selected: Cylinder 1')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Delete cylinder…' }).click();
-    await page.getByRole('group', { name: 'Confirm delete' }).getByRole('button', { name: 'Delete' }).click();
+    await page.getByRole('button', { name: 'Delete Cylinder 1' }).click();
     await expect(page.getByText('No features yet.')).toBeVisible();
+    await page.locator('[data-tool="undo"]').click();
+    await expect(page.getByRole('navigation', { name: 'Model tree' }).getByRole('button', { name: 'Cylinder 1', exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+
+  test('builds a cold-store chamber: hollow with 100 mm walls, cut a door, edit the door, undo', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    const tree = page.getByRole('navigation', { name: 'Model tree' });
+    const properties = page.getByRole('complementary', { name: 'Properties' });
+    const measurements = page.getByRole('region', { name: 'Measurements' });
+
+    // The chamber: 12 × 8 × 5 m.
+    await page.locator('[data-tool="box"]').click();
+    let form = page.getByRole('form', { name: 'New box' });
+    await form.getByLabel('Length (X)').fill('12 m');
+    await form.getByLabel('Width (Y)').fill('8 m');
+    await form.getByLabel('Height (Z)').fill('5 m');
+    await form.getByRole('button', { name: 'Create box' }).click();
+    await expect(measurements).toContainText('480 m\u00B3', { timeout: 30_000 });
+
+    // Hollow it: walls, floor and roof 100 mm thick. Box 1 is selected, so it is the solid offered.
+    await page.locator('[data-tool="shell"]').click();
+    form = page.getByRole('form', { name: 'New shell' });
+    await expect(form.getByLabel('Solid')).toHaveValue(/f-/);
+    await form.getByRole('button', { name: 'Apply shell' }).click();
+    await expect(measurements).toContainText('38.208 m\u00B3', { timeout: 30_000 });
+
+    // The door cutter: 1.2 m wide, 2.4 m high, starting on the inner floor and passing through the front wall.
+    await page.locator('[data-tool="box"]').click();
+    form = page.getByRole('form', { name: 'New box' });
+    await form.getByLabel('Length (X)').fill('1200');
+    await form.getByLabel('Width (Y)').fill('250');
+    await form.getByLabel('Height (Z)').fill('2400');
+    await form.getByLabel('Corner X').fill('5400');
+    await form.getByLabel('Corner Y').fill('-100');
+    await form.getByLabel('Corner Z').fill('100');
+    await form.getByRole('button', { name: 'Create box' }).click();
+
+    // Cut it from the shell.
+    await tree.getByRole('button', { name: 'Shell 1', exact: true }).click();
+    await page.locator('[data-tool="cut"]').click();
+    form = page.getByRole('form', { name: 'New cut' });
+    await form.getByRole('checkbox', { name: 'Box 2' }).check();
+    await form.getByRole('button', { name: 'Apply cut' }).click();
+    await expect(measurements).toContainText('37.92 m\u00B3', { timeout: 30_000 });
+
+    // One body is left; it opens to show what it is built from.
+    await expect(tree.getByRole('button', { name: 'Cut 1', exact: true })).toHaveAttribute('aria-current', 'true');
+    await expect(tree.getByRole('button', { name: 'Box 2', exact: true })).toBeHidden();
+    await tree.getByRole('button', { name: 'Show what Cut 1 is built from' }).click();
+    await tree.getByRole('button', { name: 'Box 2', exact: true }).click();
+    await expect(properties).toContainText('part of Cut 1');
+
+    // Widen the door to 1.5 m: Cut 1 follows.
+    const width = properties.getByLabel('Length (X)');
+    await width.fill('1500');
+    await width.press('Enter');
+    await tree.getByRole('button', { name: 'Cut 1', exact: true }).click();
+    await expect(measurements).toContainText(`${Number((480 - 11.8 * 7.8 * 4.8 - 1.5 * 0.1 * 2.4).toFixed(3))} m\u00B3`, { timeout: 30_000 });
+
+    // Undo (keyboard) takes the door back to 1.2 m; redo (toolbar) widens it again.
+    await page.keyboard.press('Control+z');
+    await expect(measurements).toContainText('37.92 m\u00B3', { timeout: 30_000 });
+    await expect(page.locator('[data-tool="redo"]')).toHaveAttribute('title', /^Redo Change Box 2/);
+    await page.locator('[data-tool="redo"]').click();
+    await expect(measurements).toContainText('37.848 m\u00B3', { timeout: 30_000 });
+
+    // A solid that is part of Cut 1 cannot be deleted on its own.
+    await tree.getByRole('button', { name: 'Box 2', exact: true }).click();
+    await expect(properties).toContainText('To delete this, delete Cut 1 first.');
     expect(errors).toEqual([]);
   });
 
@@ -227,7 +305,11 @@ test.describe('KashForge workspace', () => {
     await expect(page.getByTestId('cad-grid-status')).toHaveText('Grid 500 mm · Snap on');
     await expect(spacing).toHaveValue('500');
 
+    // Escape throws away what was typed: the field goes back to the value in use.
+    await spacing.fill('7777');
     await spacing.press('Escape');
+    await expect(spacing).toHaveValue('500');
+    await expect(page.getByTestId('cad-grid-status')).toHaveText('Grid 500 mm · Snap on');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
 

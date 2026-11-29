@@ -132,7 +132,7 @@ test.describe('toolbar phases', () => {
   test('every tool the workspace promises is listed once, with a real phase', () => {
     const ids = TOOLS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ['new', 'open', 'save', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'measure', 'fit', 'grid', 'axes', 'export', 'settings']) {
+    for (const id of ['new', 'open', 'save', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'move', 'measure', 'fit', 'grid', 'axes', 'export', 'settings']) {
       expect(ids, id).toContain(id);
     }
     for (const t of TOOLS) {
@@ -144,8 +144,8 @@ test.describe('toolbar phases', () => {
 
   test('phase 2 enables only the tools that work', () => {
     // Raise this list together with CURRENT_PHASE, never ahead of the code.
-    expect(CURRENT_PHASE).toBe(2);
-    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['select', 'box', 'cylinder', 'fit', 'grid', 'axes', 'settings']);
+    expect(CURRENT_PHASE).toBe(3);
+    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'undo', 'redo', 'select', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'move', 'fit', 'grid', 'axes', 'settings']);
   });
 });
 
@@ -237,9 +237,10 @@ test.describe('feature definitions', () => {
       { type: 'box' as const, name: 'Chamber' },
       { type: 'cylinder' as const, name: 'Cylinder 7' },
     ];
-    expect(nextFeatureName('box', existing)).toBe('Box 3');
-    expect(nextFeatureName('cylinder', existing)).toBe('Cylinder 8');
-    expect(nextFeatureName('box', [])).toBe('Box 1');
+    expect(nextFeatureName('Box', existing)).toBe('Box 3');
+    expect(nextFeatureName('Cylinder', existing)).toBe('Cylinder 8');
+    expect(nextFeatureName('Box', [])).toBe('Box 1');
+    expect(nextFeatureName('Cut', [{ name: 'Cut (2)' }, { name: 'Cut 4' }])).toBe('Cut 5');
   });
 });
 
@@ -294,7 +295,7 @@ test.describe('workspace store: features', () => {
     // A cylinder is placed by its centre: its radius is added so its side keeps the same 500 mm gap.
     store.getState().startDraft('cylinder');
     expect(store.getState().draft?.params.x).toBe(13000);
-    expect(13000 - FEATURE_INFO.cylinder.defaults.radius - 12000).toBe(500);
+    expect(13000 - Number(FEATURE_INFO.cylinder.defaults.radius) - 12000).toBe(500);
   });
 
   test('invalid edits are refused and leave the feature as it was', () => {
