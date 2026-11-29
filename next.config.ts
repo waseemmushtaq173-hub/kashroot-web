@@ -25,12 +25,14 @@ const GOOGLE_MAPS = 'https://maps.googleapis.com https://maps.gstatic.com https:
  * it uses, and may send data only to KashRoot and the services listed. An
  * injected script therefore cannot pull in outside code or send people's data
  * to another site. ('unsafe-inline' scripts are still needed by Next.js's
- * own start-up code; 'unsafe-eval' only in development.)
+ * own start-up code; 'unsafe-eval' only in development. 'wasm-unsafe-eval'
+ * lets the QR scanners compile their ZXing WebAssembly decoder; it does not
+ * allow eval() or new Function().)
  */
 const CSP = [
   "default-src 'self'",
   // hCaptcha: the "I am human" check (components/security/HumanCheck) — its script, puzzle frame, styles and API.
-  `script-src 'self' 'unsafe-inline' ${HCAPTCHA} ${RECAPTCHA} ${GOOGLE_MAPS}${dev ? " 'unsafe-eval'" : ''}`,
+  `script-src 'self' 'unsafe-inline' ${HCAPTCHA} ${RECAPTCHA} ${GOOGLE_MAPS} 'wasm-unsafe-eval'${dev ? " 'unsafe-eval'" : ''}`,
   `style-src 'self' 'unsafe-inline' ${HCAPTCHA} ${RECAPTCHA}`,
   `img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://server.arcgisonline.com https://maps.googleapis.com https://maps.gstatic.com https://images.unsplash.com https://upload.wikimedia.org ${supabase}`.trim(),
   "font-src 'self' data: https://fonts.gstatic.com https://*.gstatic.com",

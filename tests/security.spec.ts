@@ -17,6 +17,8 @@ test('every page sends the security headers', async ({ request }) => {
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("frame-ancestors 'none'");
   expect(csp).toMatch(/script-src 'self' 'unsafe-inline' https:\/\/hcaptcha\.com https:\/\/\*\.hcaptcha\.com(;| )/);
+  // The QR scanners' ZXing decoder is WebAssembly; without this they silently fall back to jsQR.
+  expect(csp).toMatch(/script-src [^;]*'wasm-unsafe-eval'/);
   for (const d of ['frame-src', 'style-src', 'connect-src']) expect(csp).toMatch(new RegExp(`${d} [^;]*https://\\*\\.hcaptcha\\.com`));
   expect(csp).not.toContain('cloudflare');
 });
