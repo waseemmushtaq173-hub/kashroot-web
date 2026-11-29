@@ -18,7 +18,7 @@ import { FeatureSchema, featureKey, type Feature } from '@/features/cad/document
 import { featureInputs } from '@/features/cad/documents/graph';
 import { OperationError, describeKernelError, type KernelError } from '@/features/cad/engine/errors';
 import { isValidShape, makeFeatureShape, meshShape, meshTolerances, shapeBounds, type Kernel } from '@/features/cad/engine/geometry';
-import type { BuiltEvent, FeatureResult } from '@/features/cad/engine/protocol';
+import type { Bounds, BuiltEvent, FeatureResult } from '@/features/cad/engine/protocol';
 import { formatMm } from '@/features/cad/types/units';
 
 interface CacheEntry {
@@ -29,8 +29,16 @@ interface CacheEntry {
 }
 
 /** Turn a raw kernel failure into advice that fits the operation. */
+/** Why a fillet or chamfer failed, in words: almost always, the size is too big for the edges. */
+function tooBigMessage(feature: Extract<Feature, { type: 'fillet' | 'chamfer' }>): string {
+  return feature.type === 'fillet'
+    ? `A ${formatMm(feature.params.radius)} fillet is too big for these edges: the rounded faces would overlap or run off the solid. Try a smaller radius, or fewer edges.`
+    : `A ${formatMm(feature.params.distance)} chamfer is too big for these edges: the bevels would overlap or run off the solid. Try a smaller distance, or fewer edges.`;
+}
+
 function adviseFor(feature: Feature, err: KernelError): KernelError {
   if (err.code === 'OPERATION_FAILED') return err;
+  if (feature.type === 'fillet' || feature.type === 'chamfer') return { code: 'OPERATION_FAILED', message: tooBigMessage(feature) };
   if (feature.type === 'boolean' && feature.params.op === 'intersect' && /Bnd_Box is void/.test(err.message)) {
     return { code: 'OPERATION_FAILED', message: 'These solids do not overlap, so Intersect has nothing to keep.' };
   }
@@ -47,6 +55,12 @@ function emptyResultMessage(feature: Feature): string {
   if (feature.type === 'boolean' && feature.params.op === 'cut') return 'Nothing is left: the tools cover the whole target.';
   if (feature.type === 'boolean' && feature.params.op === 'intersect') return 'These solids do not overlap, so Intersect has nothing to keep.';
   return 'The solid has no volume.';
+}
+
+/** Whether `inner` lies inside `outer`, give or take 1 µm per metre of size. */
+function within(inner: Bounds, outer: Bounds): boolean {
+  const slack = 1e-6 * Math.max(1, ...outer.max.map((v, i) => v - outer.min[i])) + 1e-6;
+  return inner.min.every((v, i) => v >= outer.min[i] - slack) && inner.max.every((v, i) => v <= outer.max[i] + slack);
 }
 
 export class Evaluator {
@@ -146,7 +160,9 @@ export class Evaluator {
       }
       const solid = shape as Shape3D;
       if (!r.isShape3D(solid)) return fail('INVALID_SHAPE', 'OpenCASCADE did not build a solid here.');
-      if (!isValidShape(this.kernel, solid)) return fail('INVALID_SHAPE', 'OpenCASCADE built a shape that is not a valid solid.');
+      const rounding = feature.type === 'fillet' || feature.type === 'chamfer' ? feature : null;
+      // OCCT sometimes returns a broken solid for a fillet too big for its edges, instead of failing.
+      if (!isValidShape(this.kernel, solid)) return rounding ? fail('OPERATION_FAILED', tooBigMessage(rounding)) : fail('INVALID_SHAPE', 'OpenCASCADE built a shape that is not a valid solid.');
       const volumeMm3 = r.measureVolume(solid);
       const areaMm2 = r.measureArea(solid);
       // An empty Cut or Intersect is a modelling problem (OCCT sometimes throws for it instead), not broken geometry.
@@ -156,6 +172,8 @@ export class Evaluator {
         if (!(volumeMm3 < before)) return fail('INVALID_SHAPE', 'Hollowing did not remove any material from this solid.');
       }
       const bounds = shapeBounds(solid);
+      // Rounding and bevelling edges only ever trims or fills corners: the solid never grows.
+      if (rounding && !within(bounds, shapeBounds(this.solid(rounding.params.target)))) return fail('OPERATION_FAILED', tooBigMessage(rounding));
       const mesh = meshShape(solid, meshTolerances(bounds));
 
       this.cache.get(feature.id)?.shape.delete();

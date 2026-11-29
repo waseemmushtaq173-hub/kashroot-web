@@ -38,6 +38,7 @@ Primitives (box, cylinder) make a solid from numbers. A **sketch** is a flat out
 | Union, Cut, Intersect | `BRepAlgoAPI_Fuse`, `Cut`, `Common` | One target and up to 20 tools. OCCT's clean-up merges coplanar faces. An empty result says why ("Nothing is left", "do not overlap"). |
 | Shell, closed | `BRepOffsetAPI_MakeOffsetShape`, then Cut | The solid minus an inward offset of itself: walls, floor and roof. OCCT's thick-solid call with no face removed returns only the inner solid, so it is not used here. |
 | Shell, one side open | `BRepOffsetAPI_MakeThickSolid` | Removes the flat face on that side. Walls grow inward and the outer size stays. A wall too thick for the solid is refused with a message first. |
+| Fillet, Chamfer | `BRepFilletAPI_MakeFillet`, `BRepFilletAPI_MakeChamfer` | On edges named by a rule (vertical, horizontal, round the top, round the bottom, or all) rather than picked edges, so the choice still holds after the solid is edited. Seams, such as the line down a cylinder's side, are never included. Outside corners lose material and inside corners gain it. A size too big for the edges either fails in OCCT or comes back as an invalid solid; both give one message, and a result larger than its input is refused too. |
 | Move | `BRepBuilderAPI_Transform` | Turns about a vertical line through the footprint centre, then shifts. Works on a clone, because Replicad's translate and rotate free the shape they are called on. |
 
 `documents/graph.ts` holds three rules: inputs come earlier in the feature list, so loops are impossible; each feature is the input of at most one operation; and an input has the right kind (Extrude and Revolve take a sketch, everything else takes solids). Features that are no one's input are the **bodies**, drawn and picked in the view: solids shaded, free sketches as see-through outlines. The inputs of an operation stay selectable in the tree; when selected, one is drawn as a see-through ghost, and editing it rebuilds everything built from it. A feature that is part of an operation cannot be deleted on its own.
@@ -93,7 +94,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | 1 | Workspace, viewport, datum planes, grid and snapping | Done |
 | 2 | OpenCASCADE in a worker; box and cylinder as real, editable solids | Done |
 | 3 | Project file, dependency graph, undo and redo; Union, Cut, Intersect, Shell, Move | Done |
-| 4 | Sketches, extrude, revolve (done); fillet and chamfer, measuring (next) | In progress |
+| 4 | Sketches, extrude, revolve, fillet and chamfer (done); measuring (next) | In progress |
 | 5 | Cold-store designer | Planned |
 | 6 | Save, autosave, versions, exports | Planned |
 | 7 | Hardening, performance, beta | Planned |
@@ -116,7 +117,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | --- | --- | --- |
 | `tests/cad-units.spec.ts` | Length parsing and formatting, volumes, areas | Nothing |
 | `tests/cad-model.spec.ts` | Grid, datums, camera maths, tool phases, features, store | Nothing |
-| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), sketch areas, extrude on every plane and direction, full and partial revolve, meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
+| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), sketch areas, extrude on every plane and direction, full and partial revolve, fillet and chamfer volumes against closed-form answers (including inside corners), edge rules, meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
 | `tests/cad-client.spec.ts` | `KernelClient` with a fake worker: merged edits, timeouts, stalls, crashes, restart limit, Retry | Nothing |
 | `tests/cad-document.spec.ts` | The dependency graph rules; the project file: round trip, refusals, migrations | Nothing |
 | `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store, sketch drafts | Nothing |

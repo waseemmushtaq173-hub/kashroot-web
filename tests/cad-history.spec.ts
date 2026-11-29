@@ -229,3 +229,28 @@ test.describe('sketches', () => {
     expect(store.getState().commitDraft().ok).toBe(true);
   });
 });
+
+test('fillet and chamfer take the selected solid, never a sketch, and their edge rule is undoable', () => {
+  const store = createCadStore();
+  const a = add(store, 'box');
+  add(store, 'box');
+  store.getState().select({ kind: 'feature', id: a });
+  store.getState().startDraft('fillet');
+  expect(store.getState().activeTool).toBe('fillet');
+  expect(store.getState().draft?.params).toEqual({ target: a, radius: 100, edges: 'vertical' });
+  store.getState().setDraftParam('edges', 'top');
+  const f = store.getState().commitDraft();
+  expect(f.ok).toBe(true);
+  expect(names(store)).toEqual(['Box 1', 'Box 2', 'Fillet 1']);
+
+  const id = f.ok ? f.id : '';
+  expect(store.getState().updateFeatureParam(id, 'edges', 'sideways')).toEqual({ ok: false, error: 'Choose one of the listed options.' });
+  expect(store.getState().updateFeatureParam(id, 'edges', 'all')).toEqual({ ok: true, id });
+  store.getState().undo();
+  expect(store.getState().features[2].params).toEqual({ target: a, radius: 100, edges: 'top' });
+
+  store.getState().startDraft('sketch');
+  const s = store.getState().commitDraft();
+  store.getState().startDraft('chamfer', { target: s.ok ? s.id : '' });
+  expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'Chamfer 1 needs solids, and Sketch 1 is a sketch. Extrude or revolve it first.' });
+});

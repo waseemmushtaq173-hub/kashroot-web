@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, ArrowUpFromLine, Box, ChevronDown, ChevronRight, Cylinder, Eye, EyeOff, Loader2, Move3d, PackageOpen, PenLine, RotateCw, Square, SquaresIntersect, SquaresSubtract, SquaresUnite } from 'lucide-react';
+import { AlertTriangle, ArrowUpFromLine, Box, ChevronDown, ChevronRight, Cylinder, Eye, EyeOff, Loader2, Move3d, Octagon, PackageOpen, PenLine, RotateCw, Square, SquareRoundCorner, SquaresIntersect, SquaresSubtract, SquaresUnite } from 'lucide-react';
 import { useState } from 'react';
 
 import { PanelHeader } from '@/features/cad/components/PanelHeader';
@@ -34,6 +34,10 @@ function FeatureIcon({ feature, className }: { feature: Feature; className: stri
       return <RotateCw className={className} aria-hidden />;
     case 'shell':
       return <PackageOpen className={className} aria-hidden />;
+    case 'fillet':
+      return <SquareRoundCorner className={className} aria-hidden />;
+    case 'chamfer':
+      return <Octagon className={className} aria-hidden />;
     case 'transform':
       return <Move3d className={className} aria-hidden />;
     case 'boolean':

@@ -20,6 +20,8 @@ export function featureInputs(feature: Feature): string[] {
     case 'boolean':
       return [feature.params.target, ...feature.params.tools];
     case 'shell':
+    case 'fillet':
+    case 'chamfer':
     case 'transform':
     case 'extrude':
     case 'revolve':

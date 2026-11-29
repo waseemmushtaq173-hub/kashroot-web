@@ -3,15 +3,15 @@
  * OpenCASCADE. Runs inside the geometry worker, and in Node for tests;
  * nothing here touches the DOM or React.
  *
- * Ownership: the evaluator owns every input solid. Booleans and Shell leave
- * their inputs alone, but Replicad's translate and rotate free the shape
+ * Ownership: the evaluator owns every input solid. Booleans, Shell, Fillet
+ * and Chamfer leave their inputs alone, but Replicad's translate and rotate free the shape
  * they are called on, so Move always works on a clone.
  */
 import type * as Replicad from 'replicad';
-import type { AnyShape, Face, Shape3D } from 'replicad';
+import type { AnyShape, Edge, Face, Shape3D } from 'replicad';
 import type { OpenCascadeInstance } from 'replicad-opencascadejs';
 
-import type { BooleanParams, ExtrudeParams, Feature, OpenSide, RevolveParams, ShellParams, SketchParams, TransformParams } from '@/features/cad/documents/features';
+import { EDGE_RULE_WORDS, type BooleanParams, type EdgeRule, type ExtrudeParams, type Feature, type OpenSide, type RevolveParams, type ShellParams, type SketchParams, type TransformParams } from '@/features/cad/documents/features';
 import { PLANE_AXES, planeOrigin, polygonCorners, revolveProblem } from '@/features/cad/documents/sketch';
 import { OperationError } from '@/features/cad/engine/errors';
 import type { Bounds, MeshPayload } from '@/features/cad/engine/protocol';
@@ -57,6 +57,13 @@ export function makeFeatureShape(kernel: Kernel, feature: Feature, inputs: Input
       return booleanShape(feature.params, inputs.solid);
     case 'shell':
       return shellShape(kernel, inputs.solid(feature.params.target), feature.params);
+    case 'fillet':
+    case 'chamfer': {
+      const p = feature.params;
+      const target = inputs.feature(p.target);
+      const size = feature.type === 'fillet' ? feature.params.radius : feature.params.distance;
+      return roundEdges(kernel, inputs.solid(p.target), feature.type, size, p.edges, target.name);
+    }
     case 'transform':
       return transformShape(inputs.solid(feature.params.target), feature.params);
   }
@@ -217,6 +224,76 @@ export function checkWallFits(b: Bounds, thickness: number, open: OpenSide): voi
   if (thickness >= narrowest) {
     const fmt = (mm: number) => `${Math.round(mm * 1000) / 1000} mm`;
     throw new OperationError(`A ${fmt(thickness)} wall is too thick for this solid: it must be thinner than ${fmt(narrowest)} to leave room inside.`);
+  }
+}
+
+/** Two lengths closer than this (in mm) are the same, for edge rules: far finer than any building part, far coarser than OCCT's own tolerance. */
+const EDGE_TOLERANCE_MM = 1e-4;
+
+/**
+ * Seams: edges where a curved face meets itself, such as the line down a
+ * cylinder's side. OCCT cannot round them, and they are not corners.
+ */
+function seamEdges(kernel: Kernel, shape: Shape3D): Edge[] {
+  const seams: Edge[] = [];
+  for (const face of shape.faces) {
+    for (const edge of face.edges) {
+      if (kernel.oc.BRep_Tool.IsClosed(edge.wrapped, face.wrapped)) seams.push(edge);
+      else edge.delete();
+    }
+    face.delete();
+  }
+  return seams;
+}
+
+/** The test for "is this edge one the rule names?", measured on this solid. Call dispose() when done. */
+export function edgeRule(kernel: Kernel, shape: Shape3D, rule: EdgeRule): { test: (edge: Edge) => boolean; dispose: () => void } {
+  const seams = seamEdges(kernel, shape);
+  const b = shapeBounds(shape);
+  const same = (a: number, c: number) => Math.abs(a - c) < EDGE_TOLERANCE_MM;
+  const test = (edge: Edge): boolean => {
+    if (seams.some((seam) => seam.isSame(edge))) return false;
+    if (rule === 'all') return true;
+    const t = edge.tangentAt(0.5);
+    const start = edge.startPoint;
+    const mid = edge.pointAt(0.5);
+    const end = edge.endPoint;
+    try {
+      const along = Math.abs(t.z) / (t.Length || 1);
+      if (rule === 'vertical') return same(along, 1);
+      // Horizontal: level all along (a circle round a cylinder counts; a sloping or curved-up edge does not).
+      const level = same(along, 0) && same(start.z, mid.z) && same(end.z, mid.z);
+      if (rule === 'horizontal') return level;
+      return level && same(mid.z, rule === 'top' ? b.max[2] : b.min[2]);
+    } finally {
+      t.delete();
+      start.delete();
+      mid.delete();
+      end.delete();
+    }
+  };
+  return { test, dispose: () => seams.forEach((seam) => seam.delete()) };
+}
+
+/**
+ * Fillet (round) or chamfer (bevel at 45°) the edges a rule names. The
+ * edges are counted first, so "no such edges" gets its own message rather
+ * than OpenCASCADE's. A size too big for the edges fails in OCCT, or gives
+ * an invalid solid that the evaluator's checks refuse.
+ */
+export function roundEdges(kernel: Kernel, target: Shape3D, kind: 'fillet' | 'chamfer', size: number, rule: EdgeRule, targetName: string): Shape3D {
+  const { test, dispose } = edgeRule(kernel, target, rule);
+  try {
+    let count = 0;
+    for (const edge of target.edges) {
+      if (test(edge)) count += 1;
+      edge.delete();
+    }
+    if (count === 0) throw new OperationError(`${targetName} has no ${EDGE_RULE_WORDS[rule]} to ${kind === 'fillet' ? 'round' : 'chamfer'}.`);
+    const pick = (edge: Edge) => (test(edge) ? size : null);
+    return kind === 'fillet' ? target.fillet(pick) : target.chamfer(pick);
+  } finally {
+    dispose();
   }
 }
 

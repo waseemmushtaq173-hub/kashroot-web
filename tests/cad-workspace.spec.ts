@@ -251,6 +251,44 @@ test.describe('KashForge workspace', () => {
     expect(errors).toEqual([]);
   });
 
+  test('rounds the corners of a chamber with Fillet; a radius too big is refused with the reason, and undone', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    const properties = page.getByRole('complementary', { name: 'Properties' });
+    const measurements = page.getByRole('region', { name: 'Measurements' });
+
+    await page.locator('[data-tool="box"]').click();
+    let form = page.getByRole('form', { name: 'New box' });
+    await form.getByLabel('Length (X)').fill('4 m');
+    await form.getByLabel('Width (Y)').fill('3 m');
+    await form.getByLabel('Height (Z)').fill('2 m');
+    await form.getByRole('button', { name: 'Create box' }).click();
+    await expect(measurements).toContainText('24 m\u00B3', { timeout: 60_000 });
+
+    // Round the four wall corners: each loses (1 − π/4)·r² along its 2 m height.
+    await page.locator('[data-tool="fillet"]').click();
+    form = page.getByRole('form', { name: 'New fillet' });
+    await expect(form.getByLabel('Edges')).toHaveValue('vertical');
+    await form.getByLabel('Radius').fill('500');
+    await form.getByRole('button', { name: 'Apply fillet' }).click();
+    const rounded = Number((24 - 4 * (1 - Math.PI / 4) * 0.5 ** 2 * 2).toFixed(3));
+    await expect(measurements).toContainText(`${rounded} m\u00B3`, { timeout: 30_000 });
+
+    // Wider than half the 3 m side: OpenCASCADE cannot fit it, and the panel says so; the last good shape stays.
+    const radius = properties.getByLabel('Radius');
+    await radius.fill('1600');
+    await radius.press('Enter');
+    await expect(properties.getByText(/A 1,600 mm fillet is too big for these edges/)).toBeVisible({ timeout: 30_000 });
+    await expect(measurements).toContainText(`${rounded} m\u00B3`);
+    // Focus is still in the field, where Ctrl+Z is the browser's text undo; the toolbar undoes the change.
+    await expect(page.locator('[data-tool="undo"]')).toHaveAttribute('title', /^Undo Change Fillet 1/);
+    await page.locator('[data-tool="undo"]').click();
+    await expect(properties.getByText(/too big for these edges/)).toBeHidden({ timeout: 30_000 });
+    await expect(properties.getByLabel('Radius')).toHaveValue('500');
+    expect(errors).toEqual([]);
+  });
+
   test('the licence notice names OpenCASCADE, its licence, its source and the kernel file', async ({ page }) => {
     await openStudio(page);
     await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });

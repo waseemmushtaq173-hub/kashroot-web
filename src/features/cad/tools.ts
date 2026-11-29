@@ -25,6 +25,8 @@ export type ToolId =
   | 'cut'
   | 'intersect'
   | 'shell'
+  | 'fillet'
+  | 'chamfer'
   | 'move'
   | 'measure'
   | 'fit'
@@ -74,6 +76,8 @@ export const TOOLS: readonly ToolDef[] = [
   { id: 'cut', label: 'Cut', group: 'combine', phase: 3, hint: 'Remove one solid from another, for example a door opening.', needs: { kind: 'solid', count: 2, reason: 'Needs two solids.' } },
   { id: 'intersect', label: 'Intersect', group: 'combine', phase: 3, hint: 'Keep only where solids overlap.', needs: { kind: 'solid', count: 2, reason: 'Needs two solids.' } },
   { id: 'shell', label: 'Shell', group: 'modify', phase: 3, hint: 'Hollow a solid into walls of a set thickness, closed or with one side open.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
+  { id: 'fillet', label: 'Fillet', group: 'modify', phase: 4, hint: 'Round the edges of a solid: vertical corners, top or bottom edges, or all of them.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
+  { id: 'chamfer', label: 'Chamfer', group: 'modify', phase: 4, hint: 'Bevel the edges of a solid at 45°: vertical corners, top or bottom edges, or all of them.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
   { id: 'move', label: 'Move', group: 'modify', phase: 3, hint: 'Move a solid and turn it about a vertical axis.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
   { id: 'measure', label: 'Measure', group: 'inspect', phase: 4, hint: 'Measure distances, volume and area.' },
   { id: 'fit', label: 'Fit view', group: 'view', phase: 1, hint: 'Frame everything in the view.', shortcut: 'F' },

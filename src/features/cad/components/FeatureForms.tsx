@@ -7,6 +7,8 @@ import { AngleInput, LengthInput } from '@/features/cad/components/LengthInput';
 import {
   ANGLE_LIMITS,
   CORNER_LIMITS,
+  EDGE_RULES,
+  EDGE_RULE_LABELS,
   EXTRUDE_DIRECTIONS,
   MAX_POLYGON_CORNERS,
   MIN_POLYGON_CORNERS,
@@ -27,6 +29,7 @@ import {
   featureLabel,
   validateParams,
   type BooleanOp,
+  type EdgeRule,
   type ExtrudeDirection,
   type RevolveAxis,
   type SketchParams,
@@ -64,6 +67,8 @@ const FIELD_GROUPS: Record<FeatureType, { kind: ParamField['kind']; legend: stri
   revolve: [{ kind: 'turn', legend: null }],
   boolean: [],
   shell: [{ kind: 'thickness', legend: null }],
+  fillet: [{ kind: 'size', legend: null }],
+  chamfer: [{ kind: 'size', legend: null }],
   transform: [
     { kind: 'position', legend: 'Move by' },
     { kind: 'angle', legend: 'Turn' },
@@ -187,6 +192,10 @@ function OpPicker({ value, onChange }: { value: BooleanOp; onChange: (op: Boolea
       <p className="mt-1.5 text-xs text-ink-soft">{BOOLEAN_HINTS[value]}</p>
     </fieldset>
   );
+}
+
+function EdgeRulePicker({ id, value, onChange }: { id: string; value: EdgeRule; onChange: (rule: EdgeRule) => void }) {
+  return <Choice id={id} label="Edges" value={value} options={EDGE_RULES.map((rule) => ({ value: rule, label: EDGE_RULE_LABELS[rule] }))} onChange={onChange} />;
 }
 
 function OpenSidePicker({ id, value, onChange }: { id: string; value: OpenSide; onChange: (side: OpenSide) => void }) {
@@ -416,9 +425,10 @@ export function DraftForm() {
           <ToolsPicker options={solids.filter((b) => b.id !== params.target)} selected={params.tools as string[]} onChange={(tools) => set('tools', tools)} />
         </>
       )}
-      {(type === 'shell' || type === 'transform') && (
+      {(type === 'shell' || type === 'fillet' || type === 'chamfer' || type === 'transform') && (
         <SolidPicker id="cad-draft-target" label="Solid" value={String(params.target)} options={solids} onChange={(id) => set('target', id)} />
       )}
+      {(type === 'fillet' || type === 'chamfer') && <EdgeRulePicker id="cad-draft-edges" value={params.edges as EdgeRule} onChange={(rule) => set('edges', rule)} />}
       <NumberFields idPrefix="cad-draft" type={type} params={params} onCommit={set} onValidityChange={markValidity} />
       {type === 'shell' && <OpenSidePicker id="cad-draft-open" value={params.open as OpenSide} onChange={(side) => set('open', side)} />}
 
@@ -614,6 +624,7 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
       {feature.type === 'extrude' && <DirectionPicker id={`cad-${feature.id}-direction`} plane={inputPlane} value={feature.params.direction} onChange={(d) => update('direction', d)} />}
       {feature.type === 'revolve' && <AxisPicker id={`cad-${feature.id}-axis`} plane={inputPlane} value={feature.params.axis} onChange={(a) => update('axis', a)} />}
       {feature.type === 'boolean' && <OpPicker value={feature.params.op} onChange={(op) => update('op', op)} />}
+      {(feature.type === 'fillet' || feature.type === 'chamfer') && <EdgeRulePicker id={`cad-${feature.id}-edges`} value={feature.params.edges} onChange={(rule) => update('edges', rule)} />}
       <NumberFields idPrefix={`cad-${feature.id}`} type={feature.type} params={feature.params as ParamRecord} onCommit={update} />
       {updateError && (
         <p role="alert" className="text-xs text-red-700">

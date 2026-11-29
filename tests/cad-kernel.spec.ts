@@ -11,8 +11,9 @@ import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
 
 import type { Feature } from '@/features/cad/documents/features';
+import type { Shape3D } from 'replicad';
 import { Evaluator } from '@/features/cad/engine/evaluator';
-import { checkWallFits, isValidShape, makeFeatureShape, meshTolerances, type Kernel } from '@/features/cad/engine/geometry';
+import { checkWallFits, edgeRule, isValidShape, makeFeatureShape, meshTolerances, type Kernel } from '@/features/cad/engine/geometry';
 import { WASM_BYTES, transferablesOf, type FeatureResult } from '@/features/cad/engine/protocol';
 
 let kernel: Kernel;
@@ -379,6 +380,99 @@ test.describe('sketches, extrude and revolve on real OpenCASCADE geometry', () =
     const out = evaluator.build(wider);
     expect(out.results.map((x) => x.id)).toEqual(['s', 'e']);
     expect(ok(out.results[1]).volumeMm3).toBeCloseTo(3000 * 1000 * 500, 3);
+    evaluator.dispose();
+  });
+});
+
+test.describe('fillet and chamfer on real OpenCASCADE geometry', () => {
+  type Rule = 'vertical' | 'horizontal' | 'top' | 'bottom' | 'all';
+  const fillet = (id: string, target: string, radius: number, edges: Rule = 'vertical'): Feature => ({ id, name: id, visible: true, type: 'fillet', params: { target, radius, edges } });
+  const chamfer = (id: string, target: string, distance: number, edges: Rule = 'vertical'): Feature => ({ id, name: id, visible: true, type: 'chamfer', params: { target, distance, edges } });
+  const run = (model: Feature[]) => {
+    const evaluator = new Evaluator(kernel);
+    const r = Object.fromEntries(evaluator.build(model).results.map((x) => [x.id, x]));
+    evaluator.dispose();
+    return r;
+  };
+  const close = (actual: number, expected: number, rel = 1e-9) => expect(Math.abs(actual / expected - 1), `${actual} vs ${expected}`).toBeLessThan(rel);
+  /** The corner a fillet of radius r removes from a right angle: a square minus a quarter circle. */
+  const spandrel = (r: number) => (1 - Math.PI / 4) * r * r;
+
+  test('edge rules name the right edges, and never a cylinder\'s seam', () => {
+    const count = (shape: Shape3D, rule: Rule) => {
+      const { test: keep, dispose } = edgeRule(kernel, shape, rule);
+      let n = 0;
+      for (const edge of shape.edges) {
+        if (keep(edge)) n += 1;
+        edge.delete();
+      }
+      dispose();
+      return n;
+    };
+    const b = makeFeatureShape(kernel, box('b', 1000, 2000, 3000, 0, 0, 500)) as Shape3D;
+    expect(['vertical', 'horizontal', 'top', 'bottom', 'all'].map((rule) => count(b, rule as Rule))).toEqual([4, 8, 4, 4, 12]);
+    const c = makeFeatureShape(kernel, cylinder('c', 500, 1000)) as Shape3D;
+    expect(['vertical', 'horizontal', 'top', 'bottom', 'all'].map((rule) => count(c, rule as Rule))).toEqual([0, 2, 1, 1, 2]);
+    b.delete();
+    c.delete();
+  });
+
+  test('rounded and bevelled corners remove exactly what geometry says', () => {
+    const r = run([
+      box('a', 1000, 1000, 1000), fillet('fa', 'a', 100),
+      box('b', 1000, 1000, 1000, 2000), chamfer('cb', 'b', 100),
+      box('c', 1000, 1000, 1000, 4000), chamfer('cc', 'c', 50, 'top'),
+      cylinder('d', 500, 1000, 7000), fillet('fd', 'd', 50, 'horizontal'),
+    ]);
+    close(ok(r.fa).volumeMm3, 1e9 - 4 * spandrel(100) * 1000);
+    close(ok(r.cb).volumeMm3, 1e9 - 4 * (100 * 100) / 2 * 1000);
+    // Four bevelled top edges overlap at the four corners in pyramids of 50³/3.
+    close(ok(r.cc).volumeMm3, 1e9 - 4 * (50 * 50) / 2 * 1000 + (4 * 50 ** 3) / 3);
+    // Both circular edges: Pappus, with the removed corner's centroid r·(5/6 − π/4)/(1 − π/4) in from the corner.
+    const inset = (50 * (5 / 6 - Math.PI / 4)) / (1 - Math.PI / 4);
+    close(ok(r.fd).volumeMm3, Math.PI * 500 ** 2 * 1000 - 2 * spandrel(50) * 2 * Math.PI * (500 - inset));
+    // Rounding never makes a solid bigger (to within floating-point noise).
+    for (let i = 0; i < 3; i++) {
+      expect(ok(r.fa).bounds.min[i]).toBeCloseTo(ok(r.a).bounds.min[i], 6);
+      expect(ok(r.fa).bounds.max[i]).toBeCloseTo(ok(r.a).bounds.max[i], 6);
+    }
+  });
+
+  test('inside corners gain material: an L-shaped room and a hollow chamber', () => {
+    const r = run([
+      { id: 'L', name: 'L', visible: true, type: 'sketch', params: { plane: 'XY', offset: 0, profile: 'polygon', points: [0, 0, 1000, 0, 1000, 400, 400, 400, 400, 1000, 0, 1000] } },
+      { id: 'room', name: 'room', visible: true, type: 'extrude', params: { target: 'L', distance: 500, direction: 'normal' } },
+      fillet('rounded', 'room', 100),
+      box('chamber', 1000, 1000, 1000, 3000), { id: 'hollow', name: 'hollow', visible: true, type: 'shell', params: { target: 'chamber', thickness: 100, open: 'none' } },
+      fillet('coved', 'hollow', 50),
+    ]);
+    // Five outside corners lose a spandrel each, the one inside corner gains one.
+    close(ok(r.rounded).volumeMm3, 0.64e6 * 500 - (5 - 1) * spandrel(100) * 500);
+    // Four outer corners (1 m tall) lose; the four corners inside the 800 mm cavity gain.
+    close(ok(r.coved).volumeMm3, 1e9 - 800 ** 3 - 4 * spandrel(50) * 1000 + 4 * spandrel(50) * 800, 1e-7);
+  });
+
+  test('too big, or no such edges, says so in words', () => {
+    const r = run([
+      box('a', 1000, 1000, 1000), fillet('throws', 'a', 500, 'all'),
+      box('b', 1000, 1000, 1000, 2000), fillet('broken', 'b', 600, 'all'), // OCCT returns an invalid solid for this one
+      box('c', 1000, 1000, 1000, 4000), chamfer('bevel', 'c', 600, 'vertical'),
+      cylinder('d', 500, 1000, 7000), fillet('seam', 'd', 50, 'vertical'),
+    ]);
+    for (const id of ['throws', 'broken']) {
+      expect(r[id], id).toMatchObject({ state: 'error', code: 'OPERATION_FAILED' });
+      if (r[id].state === 'error') expect(r[id].message).toMatch(/^A 500 mm fillet is too big|^A 600 mm fillet is too big/);
+    }
+    expect(r.bevel).toMatchObject({ state: 'error', code: 'OPERATION_FAILED', message: expect.stringMatching(/^A 600 mm chamfer is too big for these edges/) });
+    expect(r.seam).toMatchObject({ state: 'error', code: 'OPERATION_FAILED', message: 'd has no vertical edges to round.' });
+  });
+
+  test('changing the radius rebuilds only the fillet', () => {
+    const evaluator = new Evaluator(kernel);
+    evaluator.build([box('a', 1000, 1000, 1000), fillet('f', 'a', 100)]);
+    const out = evaluator.build([box('a', 1000, 1000, 1000), fillet('f', 'a', 200)]);
+    expect(out.results.map((x) => x.id)).toEqual(['f']);
+    close(ok(out.results[0]).volumeMm3, 1e9 - 4 * spandrel(200) * 1000);
     evaluator.dispose();
   });
 });
