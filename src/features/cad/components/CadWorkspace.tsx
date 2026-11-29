@@ -35,8 +35,17 @@ function useShortcuts() {
   const api = useCadStoreApi();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      // Inside a text field the browser's own undo and keys apply.
+      if (e.defaultPrevented || e.altKey || isTyping(e.target)) return;
       const s = api.getState();
+      if (e.ctrlKey || e.metaKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z' && !e.shiftKey) s.undo();
+        else if ((key === 'z' && e.shiftKey) || key === 'y') s.redo();
+        else return;
+        e.preventDefault();
+        return;
+      }
       switch (e.key) {
         case 'Escape':
           // Closes the innermost thing first.
@@ -60,6 +69,12 @@ function useShortcuts() {
         case 'g':
         case 'G':
           s.toggleGrid();
+          break;
+        case 'Delete':
+        case 'Backspace':
+          // Undo brings it back. A feature that is part of an operation is not deleted (the store says why).
+          if (s.selection?.kind !== 'feature') return;
+          s.removeFeature(s.selection.id);
           break;
         default:
           return;

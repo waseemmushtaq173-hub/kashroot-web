@@ -11,7 +11,7 @@ import type { Vec3 } from '@/features/cad/utils/camera';
 /** Size of replicad_single.wasm in replicad-opencascadejs 1.2.1, for download progress. A test checks it against the installed file. */
 export const WASM_BYTES = 22_942_327;
 
-export type KernelErrorCode = 'INVALID_PARAMS' | 'KERNEL_EXCEPTION' | 'INVALID_SHAPE' | 'UNKNOWN';
+export type KernelErrorCode = 'INVALID_PARAMS' | 'KERNEL_EXCEPTION' | 'INVALID_SHAPE' | 'INPUT_FAILED' | 'OPERATION_FAILED' | 'UNKNOWN';
 
 export interface MeshPayload {
   positions: Float32Array;

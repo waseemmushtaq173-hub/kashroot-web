@@ -19,7 +19,11 @@ function isWasmException(e: unknown): boolean {
   return typeof ctor === 'function' && e instanceof ctor;
 }
 
+/** A failure KashForge itself detected, with a message already written for people. */
+export class OperationError extends Error {}
+
 export function describeKernelError(e: unknown, reader?: ExceptionReader): KernelError {
+  if (e instanceof OperationError) return { code: 'OPERATION_FAILED', message: e.message };
   if (isWasmException(e)) {
     let detail = '';
     try {

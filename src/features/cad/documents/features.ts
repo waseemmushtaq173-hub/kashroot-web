@@ -1,67 +1,131 @@
 /**
  * Features: the parametric building blocks of a model.
  *
- * Phase 2 has two primitives, box and cylinder. Each feature has a stable id,
- * a name, typed parameters in millimetres and a visibility flag. The full
- * versioned document (dependencies, transforms, materials, migrations)
- * arrives in phase 3; these types are its starting point.
+ * Primitives (box, cylinder) make a solid from numbers. Operations
+ * (boolean, shell, transform) make a solid from earlier features, which
+ * they name by id: those are the model's dependencies (see graph.ts).
  *
- * The same schema checks parameters in the workspace and again in the
- * geometry worker, so a bad value is caught before OpenCASCADE sees it.
+ * The same schemas check parameters in the workspace, when a project file
+ * is loaded, and again in the geometry worker, so a bad value is caught
+ * before OpenCASCADE sees it.
  */
 import { z } from 'zod';
 
 import { formatMm, type LengthRules } from '@/features/cad/types/units';
 
-export type FeatureType = 'box' | 'cylinder';
+export const FEATURE_TYPES = ['box', 'cylinder', 'boolean', 'shell', 'transform'] as const;
+export type FeatureType = (typeof FEATURE_TYPES)[number];
+export type PrimitiveType = 'box' | 'cylinder';
 
 /** Sizes: 0.1 mm to 1 km. */
 export const SIZE_LIMITS = { minMm: 0.1, maxMm: 1_000_000 } as const satisfies LengthRules;
 
-/** Positions: within 1 km of the origin, either side. */
+/** Positions and moves: within 1 km either side. */
 export const POSITION_LIMITS = { minMm: -1_000_000, maxMm: 1_000_000, allowZero: true, allowNegative: true } as const satisfies LengthRules;
+
+/** Wall thickness for Shell: 0.1 mm to 100 m. */
+export const THICKNESS_LIMITS = { minMm: 0.1, maxMm: 100_000 } as const satisfies LengthRules;
+
+/** Rotation: one full turn either way. */
+export const ANGLE_LIMITS = { minDeg: -360, maxDeg: 360 } as const;
 
 /** The most features one model holds for now. A cold-store layout needs far fewer. */
 export const MAX_FEATURES = 500;
 export const MAX_NAME_LENGTH = 60;
+/** The most tool solids one Boolean takes. */
+export const MAX_TOOLS = 20;
+
+export const BOOLEAN_OPS = ['union', 'cut', 'intersect'] as const;
+export type BooleanOp = (typeof BOOLEAN_OPS)[number];
+
+/** Which face Shell leaves open. "none" makes a closed hollow: walls, floor and roof. */
+export const OPEN_SIDES = ['none', 'top', 'bottom', 'front', 'back', 'left', 'right'] as const;
+export type OpenSide = (typeof OPEN_SIDES)[number];
 
 const size = z.number().min(SIZE_LIMITS.minMm).max(SIZE_LIMITS.maxMm);
 const position = z.number().min(POSITION_LIMITS.minMm).max(POSITION_LIMITS.maxMm);
+const thickness = z.number().min(THICKNESS_LIMITS.minMm).max(THICKNESS_LIMITS.maxMm);
+const angle = z.number().min(ANGLE_LIMITS.minDeg).max(ANGLE_LIMITS.maxDeg);
+const ref = z.string().min(1).max(64);
 
 export const BoxParamsSchema = z.strictObject({ length: size, width: size, height: size, x: position, y: position, z: position });
 export const CylinderParamsSchema = z.strictObject({ radius: size, height: size, x: position, y: position, z: position });
+export const BooleanParamsSchema = z.strictObject({ op: z.enum(BOOLEAN_OPS), target: ref, tools: z.array(ref).min(1).max(MAX_TOOLS) });
+export const ShellParamsSchema = z.strictObject({ target: ref, thickness, open: z.enum(OPEN_SIDES) });
+export const TransformParamsSchema = z.strictObject({ target: ref, dx: position, dy: position, dz: position, rotateZ: angle });
+
+export const PARAMS_SCHEMAS = {
+  box: BoxParamsSchema,
+  cylinder: CylinderParamsSchema,
+  boolean: BooleanParamsSchema,
+  shell: ShellParamsSchema,
+  transform: TransformParamsSchema,
+} as const;
 
 export type BoxParams = z.infer<typeof BoxParamsSchema>;
 export type CylinderParams = z.infer<typeof CylinderParamsSchema>;
+export type BooleanParams = z.infer<typeof BooleanParamsSchema>;
+export type ShellParams = z.infer<typeof ShellParamsSchema>;
+export type TransformParams = z.infer<typeof TransformParamsSchema>;
 
 const common = {
   id: z.string().min(1).max(64),
   name: z.string().trim().min(1).max(MAX_NAME_LENGTH),
   visible: z.boolean(),
+  /** A material from the component library, once it exists. Kept so files written now stay valid then. */
+  material: z.string().min(1).max(64).optional(),
 };
 
 export const FeatureSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...common, type: z.literal('box'), params: BoxParamsSchema }),
   z.strictObject({ ...common, type: z.literal('cylinder'), params: CylinderParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('boolean'), params: BooleanParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('shell'), params: ShellParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('transform'), params: TransformParamsSchema }),
 ]);
 
 export type Feature = z.infer<typeof FeatureSchema>;
 export type BoxFeature = Extract<Feature, { type: 'box' }>;
 export type CylinderFeature = Extract<Feature, { type: 'cylinder' }>;
+export type BooleanFeature = Extract<Feature, { type: 'boolean' }>;
+export type ShellFeature = Extract<Feature, { type: 'shell' }>;
+export type TransformFeature = Extract<Feature, { type: 'transform' }>;
+
+/** Parameters while a form is open: numbers, ids, or lists of ids. */
+export type ParamValue = number | string | string[];
+export type ParamRecord = Record<string, ParamValue>;
 
 export interface ParamField {
   key: string;
   label: string;
-  kind: 'size' | 'position';
+  kind: 'size' | 'position' | 'thickness' | 'angle';
 }
 
 export interface FeatureInfo {
   label: string;
+  /** Number fields, in the order the form shows them. Operations also have their own pickers. */
   fields: readonly ParamField[];
-  defaults: Readonly<Record<string, number>>;
-  /** What the position fields locate. */
-  positionHint: string;
+  defaults: Readonly<ParamRecord>;
+  hint: string;
 }
+
+export const BOOLEAN_LABELS: Record<BooleanOp, string> = { union: 'Union', cut: 'Cut', intersect: 'Intersect' };
+
+export const BOOLEAN_HINTS: Record<BooleanOp, string> = {
+  union: 'Joins the solids into one.',
+  cut: 'Removes the tools from the target, for example a door opening from a wall.',
+  intersect: 'Keeps only the space the target and the tools share.',
+};
+
+export const OPEN_SIDE_LABELS: Record<OpenSide, string> = {
+  none: 'None: closed walls, floor and roof',
+  top: 'Top (+Z)',
+  bottom: 'Bottom (−Z)',
+  front: 'Front (−Y)',
+  back: 'Back (+Y)',
+  left: 'Left (−X)',
+  right: 'Right (+X)',
+};
 
 export const FEATURE_INFO: Record<FeatureType, FeatureInfo> = {
   box: {
@@ -75,7 +139,7 @@ export const FEATURE_INFO: Record<FeatureType, FeatureInfo> = {
       { key: 'z', label: 'Corner Z', kind: 'position' },
     ],
     defaults: { length: 2000, width: 1000, height: 1000, x: 0, y: 0, z: 0 },
-    positionHint: 'The corner with the smallest X, Y and Z. The box grows from there along +X, +Y and +Z.',
+    hint: 'The corner with the smallest X, Y and Z. The box grows from there along +X, +Y and +Z.',
   },
   cylinder: {
     label: 'Cylinder',
@@ -87,33 +151,80 @@ export const FEATURE_INFO: Record<FeatureType, FeatureInfo> = {
       { key: 'z', label: 'Base Z', kind: 'position' },
     ],
     defaults: { radius: 500, height: 1000, x: 0, y: 0, z: 0 },
-    positionHint: 'The centre of the base circle. The cylinder stands upright along +Z.',
+    hint: 'The centre of the base circle. The cylinder stands upright along +Z.',
+  },
+  boolean: {
+    label: 'Boolean',
+    fields: [],
+    defaults: { op: 'cut', target: '', tools: [] },
+    hint: 'The target and tools become part of the result: edit them in the model tree and the result follows.',
+  },
+  shell: {
+    label: 'Shell',
+    fields: [{ key: 'thickness', label: 'Wall thickness', kind: 'thickness' }],
+    defaults: { target: '', thickness: 100, open: 'none' },
+    hint: 'Walls grow inward, so the outer size stays the same. Hollow a solid before cutting openings into it.',
+  },
+  transform: {
+    label: 'Move',
+    fields: [
+      { key: 'dx', label: 'Move X', kind: 'position' },
+      { key: 'dy', label: 'Move Y', kind: 'position' },
+      { key: 'dz', label: 'Move Z', kind: 'position' },
+      { key: 'rotateZ', label: 'Rotate about Z', kind: 'angle' },
+    ],
+    defaults: { target: '', dx: 0, dy: 0, dz: 0, rotateZ: 0 },
+    hint: 'Turns the solid about a vertical line through the centre of its footprint, then moves it.',
   },
 };
 
-export type ParamsResult = { ok: true; params: Record<string, number> } | { ok: false; error: string };
+/** What a feature is called in menus and new names: "Box", "Cut", "Shell". */
+export function featureLabel(feature: { type: FeatureType; params: unknown }): string {
+  if (feature.type === 'boolean') return BOOLEAN_LABELS[(feature.params as { op: BooleanOp }).op] ?? 'Boolean';
+  return FEATURE_INFO[feature.type].label;
+}
 
-/** Check a full parameter set for a feature type, naming the field that is wrong. */
+export type ParamsResult = { ok: true; params: ParamRecord } | { ok: false; error: string };
+
+function fieldRange(field: ParamField): string {
+  if (field.kind === 'angle') return `${ANGLE_LIMITS.minDeg}° and ${ANGLE_LIMITS.maxDeg}°`;
+  const limits = field.kind === 'size' ? SIZE_LIMITS : field.kind === 'thickness' ? THICKNESS_LIMITS : POSITION_LIMITS;
+  return `${formatMm(limits.minMm)} and ${formatMm(limits.maxMm)}`;
+}
+
+/** Check a full parameter set for a feature type, naming what is wrong in words. */
 export function validateParams(type: FeatureType, params: Record<string, unknown>): ParamsResult {
-  const schema = type === 'box' ? BoxParamsSchema : CylinderParamsSchema;
-  const result = schema.safeParse(params);
-  if (result.success) return { ok: true, params: result.data };
+  const result = PARAMS_SCHEMAS[type].safeParse(params);
+  if (result.success) return { ok: true, params: result.data as ParamRecord };
   const issue = result.error.issues[0];
   const key = String(issue?.path[0] ?? '');
   const field = FEATURE_INFO[type].fields.find((f) => f.key === key);
-  if (!field) return { ok: false, error: `These ${FEATURE_INFO[type].label.toLowerCase()} settings are not valid.` };
-  const limits = field.kind === 'size' ? SIZE_LIMITS : POSITION_LIMITS;
-  return { ok: false, error: `${field.label} must be between ${formatMm(limits.minMm)} and ${formatMm(limits.maxMm)}.` };
+  if (field) return { ok: false, error: `${field.label} must be between ${fieldRange(field)}.` };
+  if (key === 'target') return { ok: false, error: 'Pick the solid to work on.' };
+  if (key === 'tools') {
+    return issue?.code === 'too_big'
+      ? { ok: false, error: `Pick at most ${MAX_TOOLS} tool solids at a time.` }
+      : { ok: false, error: 'Pick at least one tool solid.' };
+  }
+  if (key === 'op' || key === 'open') return { ok: false, error: 'Choose one of the listed options.' };
+  return { ok: false, error: `These ${FEATURE_INFO[type].label.toLowerCase()} settings are not valid.` };
+}
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.keys(value as object).sort().map((k) => [k, canonical((value as Record<string, unknown>)[k])]));
+  }
+  return value;
 }
 
 /**
- * What decides a feature's shape. Two features with the same key give the
- * same solid, so the worker can skip rebuilding. Name and visibility are
- * left out: changing them never changes geometry.
+ * What decides a feature's own shape: its type and parameters. Name,
+ * visibility and material are left out, since changing them never changes
+ * geometry. (The worker adds the keys of a feature's inputs on top of this.)
  */
 export function featureKey(feature: Pick<Feature, 'type' | 'params'>): string {
-  const params = feature.params as Record<string, number>;
-  return JSON.stringify([feature.type, ...FEATURE_INFO[feature.type].fields.map((f) => params[f.key])]);
+  return JSON.stringify([feature.type, canonical(feature.params)]);
 }
 
 /** A stable, unique id such as "f-3k9x0q2m7a". */
@@ -123,10 +234,10 @@ export function newFeatureId(): string {
   return `f-${Array.from(bytes, (b) => (b % 36).toString(36)).join('')}`;
 }
 
-/** "Box 3": one more than the highest number already used for that type. */
-export function nextFeatureName(type: FeatureType, features: readonly Pick<Feature, 'type' | 'name'>[]): string {
-  const label = FEATURE_INFO[type].label;
-  const pattern = new RegExp(`^${label} (\\d+)$`);
-  const used = features.filter((f) => f.type === type).map((f) => Number(pattern.exec(f.name)?.[1] ?? 0));
-  return `${label} ${Math.max(0, ...used) + 1}`;
+/** "Cut 3": one more than the highest number already used with that base name. */
+export function nextFeatureName(base: string, features: readonly Pick<Feature, 'name'>[]): string {
+  const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^${escaped} (\\d+)$`);
+  const used = features.map((f) => Number(pattern.exec(f.name)?.[1] ?? 0));
+  return `${base} ${Math.max(0, ...used) + 1}`;
 }

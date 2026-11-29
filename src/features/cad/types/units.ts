@@ -113,6 +113,22 @@ export function mmToM(mm: Millimetres): number {
   return mm / UNIT_TO_MM.m;
 }
 
+export type AngleResult = { ok: true; deg: number } | { ok: false; error: string };
+
+/** Read an angle in degrees: "90", "-45", "22.5°" or "30 deg". */
+export function parseAngle(input: string, minDeg = -360, maxDeg = 360): AngleResult {
+  const text = input.trim().toLowerCase().replace(/−/g, '-').replace(/\s+/g, '').replace(/(°|deg)$/, '');
+  if (text.length === 0) return { ok: false, error: 'Enter an angle in degrees, for example 90.' };
+  if (!/^-?(\d+(\.\d+)?|\.\d+)$/.test(text)) return { ok: false, error: 'Enter an angle in degrees, for example 90 or -45.' };
+  const deg = Math.round(Number(text) * 1000) / 1000;
+  if (deg < minDeg || deg > maxDeg) return { ok: false, error: `An angle must be between ${minDeg}° and ${maxDeg}°.` };
+  return { ok: true, deg: deg === 0 ? 0 : deg };
+}
+
+export function formatAngle(deg: number): string {
+  return `${formatNumber(deg)}°`;
+}
+
 /** A volume given in mm³, in the unit a person reads most easily: m³ for rooms, litres for tanks, cm³ for small parts. */
 export function formatVolume(mm3: number): string {
   const v = Math.abs(mm3);

@@ -4,6 +4,7 @@ import type { ThreeEvent } from '@react-three/fiber';
 import { useSyncExternalStore } from 'react';
 
 import type { Feature } from '@/features/cad/documents/features';
+import { bodyIds } from '@/features/cad/documents/graph';
 import { useKernel } from '@/features/cad/engine/KernelProvider';
 import type { MeshEntry } from '@/features/cad/engine/meshCache';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
@@ -43,17 +44,39 @@ function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
   );
 }
 
-/** The model's solids, drawn from the latest meshes the worker sent. */
+/**
+ * A selected input of an operation (a door cutter inside a Cut, say) drawn
+ * see-through, with its edges on top, so you can see what you are editing.
+ * It is not a solid of the model, so it cannot be picked.
+ */
+function Ghost({ entry }: { entry: MeshEntry }) {
+  return (
+    <group>
+      <mesh geometry={entry.geometry} dispose={null} renderOrder={2} raycast={() => null}>
+        <meshBasicMaterial color={VIEWPORT_COLORS.datumHover} transparent opacity={0.22} depthWrite={false} />
+      </mesh>
+      <lineSegments geometry={entry.edges} dispose={null} renderOrder={3} raycast={() => null}>
+        <lineBasicMaterial color={VIEWPORT_COLORS.datumSelected} depthTest={false} transparent opacity={0.9} />
+      </lineSegments>
+    </group>
+  );
+}
+
+/** The model's bodies, drawn from the latest meshes the worker sent; inputs of operations are drawn only as a ghost when selected. */
 export function FeatureMeshes() {
   const { meshes } = useKernel();
   useSyncExternalStore(meshes.subscribe, meshes.getVersion, meshes.getVersion);
   const features = useCad((s) => s.features);
+  const selectedId = useCad((s) => (s.selection?.kind === 'feature' ? s.selection.id : null));
+  const bodies = new Set(bodyIds(features));
+  const ghost = selectedId && !bodies.has(selectedId) ? meshes.get(selectedId) : undefined;
   return (
     <group>
       {features.map((feature) => {
         const entry = meshes.get(feature.id);
-        return feature.visible && entry ? <Solid key={feature.id} feature={feature} entry={entry} /> : null;
+        return bodies.has(feature.id) && feature.visible && entry ? <Solid key={feature.id} feature={feature} entry={entry} /> : null;
       })}
+      {ghost && <Ghost entry={ghost} />}
     </group>
   );
 }

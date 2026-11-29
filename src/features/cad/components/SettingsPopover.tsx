@@ -17,6 +17,9 @@ function Check({ id, checked, onChange, children }: { id: string; checked: boole
 }
 
 const SHORTCUTS: [string, string][] = [
+  ['Ctrl+Z', 'Undo'],
+  ['Ctrl+Shift+Z', 'Redo (also Ctrl+Y)'],
+  ['Delete', 'Delete the selected solid'],
   ['F', 'Fit view'],
   ['I', 'Isometric view'],
   ['T', 'Top view'],

@@ -1,10 +1,14 @@
 /**
- * Workspace state: the model's features, what is selected, what the view
- * shows, the geometry kernel's status, and requests to move the camera.
+ * Workspace state: the model (project name and features), its undo
+ * history, what is selected, what the view shows, the geometry kernel's
+ * status, and requests to move the camera.
  *
  * The features are the model. Meshes never live here: they are display
- * caches owned by the viewport (engine/meshCache.ts). The full versioned
- * document and its undo history join this store in phase 3.
+ * caches owned by the viewport (engine/meshCache.ts).
+ *
+ * Every change to the model goes through `commit`, which records the state
+ * before it as one undo step, so Undo and Redo cover everything: adding,
+ * editing, renaming, hiding and deleting.
  *
  * A vanilla Zustand store (no React import), created once per workspace by
  * CadStoreProvider, so tests can drive it directly.
@@ -12,17 +16,23 @@
 import { createStore } from 'zustand/vanilla';
 
 import { DATUM_PLANES, type DatumId } from '@/features/cad/datums';
+import { DEFAULT_PROJECT_NAME, MAX_PROJECT_NAME, createDocument, type CadDocument } from '@/features/cad/documents/document';
 import {
   FEATURE_INFO,
+  FeatureSchema,
   MAX_FEATURES,
   MAX_NAME_LENGTH,
   featureKey,
+  featureLabel,
   newFeatureId,
   nextFeatureName,
   validateParams,
   type Feature,
   type FeatureType,
+  type ParamRecord,
+  type ParamValue,
 } from '@/features/cad/documents/features';
+import { bodyIds, consumersOf, downstreamOf, validateGraph } from '@/features/cad/documents/graph';
 import type { KernelStatus } from '@/features/cad/engine/KernelClient';
 import type { Bounds, KernelErrorCode } from '@/features/cad/engine/protocol';
 import type { ToolId } from '@/features/cad/tools';
@@ -47,11 +57,6 @@ export type FeatureStatus =
   | { state: 'building'; lastOk?: OkStatus }
   | { state: 'error'; key: string; code: KernelErrorCode; message: string; lastOk?: OkStatus };
 
-function lastOkOf(status: FeatureStatus | undefined): OkStatus | undefined {
-  if (!status) return undefined;
-  return status.state === 'ok' ? status : status.lastOk;
-}
-
 /** What a build reports per feature, without the mesh. */
 export type BuildSummary =
   | { id: string; key: string; state: 'ok'; volumeMm3: number; areaMm2: number; bounds: Bounds }
@@ -61,15 +66,29 @@ export interface Draft {
   /** New for every draft started, so its form starts clean. */
   id: number;
   type: FeatureType;
-  params: Record<string, number>;
+  params: ParamRecord;
 }
+
+/** The model as it was before one change. `label` names that change, for "Undo Add Box 1". */
+export interface HistoryEntry {
+  label: string;
+  features: Feature[];
+  projectName: string;
+}
+
+/** Undo steps kept. Each holds a reference to the feature list, not a copy, so this is cheap. */
+export const HISTORY_LIMIT = 200;
 
 export type ActionResult = { ok: true; id: string } | { ok: false; error: string };
 
 export interface CadState {
   activeTool: ToolId;
+  projectName: string;
+  createdAt: string;
   features: Feature[];
   featureStatus: Record<string, FeatureStatus>;
+  past: HistoryEntry[];
+  future: HistoryEntry[];
   /** The feature being created, while its form is open. */
   draft: Draft | null;
   /** Frame the view once the feature just created has its first mesh. */
@@ -93,14 +112,20 @@ export interface CadState {
 
   select: (selection: Selection) => void;
   setHover: (selection: Selection) => void;
-  startDraft: (type: FeatureType) => void;
-  setDraftParam: (key: string, mm: number) => void;
+  startDraft: (type: FeatureType, preset?: ParamRecord) => void;
+  setDraftParam: (key: string, value: ParamValue) => void;
   cancelDraft: () => void;
   commitDraft: () => ActionResult;
-  updateFeatureParam: (id: string, key: string, mm: number) => ActionResult;
+  updateFeatureParam: (id: string, key: string, value: ParamValue) => ActionResult;
   renameFeature: (id: string, name: string) => ActionResult;
   setFeatureVisible: (id: string, visible: boolean) => void;
-  removeFeature: (id: string) => void;
+  removeFeature: (id: string) => ActionResult;
+  renameProject: (name: string) => ActionResult;
+  newProject: () => void;
+  undo: () => void;
+  redo: () => void;
+  loadDocument: (doc: CadDocument) => void;
+  toDocument: (now?: Date) => CadDocument;
   applyBuild: (results: readonly BuildSummary[], removed: readonly string[], unchanged: readonly string[]) => void;
   clearFitPending: () => void;
   setKernel: (status: KernelStatus) => void;
@@ -123,6 +148,11 @@ export function sameSelection(a: Selection, b: Selection): boolean {
   return a.kind === b.kind && a.id === b.id;
 }
 
+function lastOkOf(status: FeatureStatus | undefined): OkStatus | undefined {
+  if (!status) return undefined;
+  return status.state === 'ok' ? status : status.lastOk;
+}
+
 const allDatums = (visible: boolean) =>
   Object.fromEntries(DATUM_PLANES.map((d) => [d.id, visible])) as Record<DatumId, boolean>;
 
@@ -133,15 +163,36 @@ const PLACEMENT_GAP_MM = 500;
  * Where a new feature goes: at the origin in an empty model, else just past
  * the model's +X end. `reachBackMm` is how far the new shape extends behind
  * its own X position: 0 for a box (placed by its corner), the radius for a
- * cylinder (placed by its centre), so the gap is kept either way.
+ * cylinder (placed by its centre), so the gap is kept either way. Only the
+ * listed features count, when a list is given (the model's bodies).
  */
-export function placementX(statuses: Record<string, FeatureStatus>, reachBackMm = 0): number {
+export function placementX(statuses: Record<string, FeatureStatus>, reachBackMm = 0, only?: ReadonlySet<string>): number {
   let right = -Infinity;
-  for (const s of Object.values(statuses)) {
+  for (const [id, s] of Object.entries(statuses)) {
+    if (only && !only.has(id)) continue;
     const ok = lastOkOf(s);
     if (ok) right = Math.max(right, ok.bounds.max[0]);
   }
   return Number.isFinite(right) ? Math.ceil((right + PLACEMENT_GAP_MM + reachBackMm) / 100) * 100 : 0;
+}
+
+/**
+ * Statuses after the feature list changes: features whose parameters changed,
+ * new features, and everything built from them are rebuilding; features that
+ * are gone lose their status; the rest keep theirs.
+ */
+export function statusesAfterChange(prev: readonly Feature[], next: readonly Feature[], statuses: Record<string, FeatureStatus>): Record<string, FeatureStatus> {
+  const prevKeys = new Map(prev.map((f) => [f.id, featureKey(f)]));
+  const changed = new Set<string>();
+  for (const f of next) if (prevKeys.get(f.id) !== featureKey(f)) changed.add(f.id);
+  for (const id of [...changed]) for (const d of downstreamOf(next, id)) changed.add(d);
+  const out: Record<string, FeatureStatus> = {};
+  for (const f of next) {
+    const st = statuses[f.id];
+    if (changed.has(f.id)) out[f.id] = { state: 'building', lastOk: lastOkOf(st) };
+    else if (st) out[f.id] = st;
+  }
+  return out;
 }
 
 export interface CadStoreOptions {
@@ -153,21 +204,59 @@ export function createCadStore(options: CadStoreOptions = {}) {
   let seq = 0;
   return createStore<CadState>()((set, get) => {
     const findFeature = (id: string) => get().features.find((f) => f.id === id);
-    const isVisible = (s: Selection): boolean => {
-      if (s === null) return true;
-      if (s.kind === 'datum') return get().datumVisible[s.id];
-      return findFeature(s.id)?.visible ?? false;
+
+    /** Bodies are features no one uses as an input: the solids you see and can pick in the view. */
+    const isPickable = (features: readonly Feature[], selection: Selection, datums: Record<DatumId, boolean>): boolean => {
+      if (selection === null) return true;
+      if (selection.kind === 'datum') return datums[selection.id];
+      const feature = features.find((f) => f.id === selection.id);
+      if (!feature) return false;
+      // Inputs of an operation stay selectable from the tree, to edit them.
+      return consumersOf(features).has(feature.id) || feature.visible;
     };
-    const replaceFeature = (next: Feature, rebuild: boolean) =>
-      set((s) => ({
-        features: s.features.map((f) => (f.id === next.id ? next : f)),
-        featureStatus: rebuild ? { ...s.featureStatus, [next.id]: { state: 'building', lastOk: lastOkOf(s.featureStatus[next.id]) } } : s.featureStatus,
-      }));
+
+    const tidySelection = (features: readonly Feature[], s: CadState) => ({
+      selection: isPickable(features, s.selection, s.datumVisible) ? s.selection : null,
+      hover: isPickable(features, s.hover, s.datumVisible) ? s.hover : null,
+    });
+
+    /** Record one undoable change to the model. `extra` is applied last, so it can set the selection. */
+    const commit = (label: string, next: { features?: Feature[]; projectName?: string }, extra: Partial<CadState> = {}) =>
+      set((s) => {
+        const features = next.features ?? s.features;
+        return {
+          past: [...s.past, { label, features: s.features, projectName: s.projectName }].slice(-HISTORY_LIMIT),
+          future: [],
+          features,
+          projectName: next.projectName ?? s.projectName,
+          featureStatus: features === s.features ? s.featureStatus : statusesAfterChange(s.features, features, s.featureStatus),
+          ...tidySelection(features, s),
+          ...extra,
+        };
+      });
+
+    const restore = (entry: HistoryEntry, s: CadState) => ({
+      features: entry.features,
+      projectName: entry.projectName,
+      featureStatus: statusesAfterChange(s.features, entry.features, s.featureStatus),
+      draft: null,
+      activeTool: 'select' as ToolId,
+      ...tidySelection(entry.features, s),
+    });
+
+    const visibleBodies = () => {
+      const { features } = get();
+      return bodyIds(features).filter((id) => features.find((f) => f.id === id)?.visible);
+    };
 
     return {
       activeTool: 'select',
+      projectName: DEFAULT_PROJECT_NAME,
+      createdAt: new Date().toISOString(),
       features: [],
       featureStatus: {},
+      past: [],
+      future: [],
       draft: null,
       fitPending: false,
       kernel: { phase: 'loading', progress: 0, restarts: 0 },
@@ -186,24 +275,39 @@ export function createCadStore(options: CadStoreOptions = {}) {
       licencesOpen: false,
 
       select: (selection) => {
-        // A hidden object cannot be picked in the view, so it cannot be selected either.
-        if (!isVisible(selection)) return;
-        if (!sameSelection(get().selection, selection)) set({ selection });
+        const s = get();
+        if (!isPickable(s.features, selection, s.datumVisible)) return;
+        if (!sameSelection(s.selection, selection)) set({ selection });
       },
       setHover: (hover) => {
         if (!sameSelection(get().hover, hover)) set({ hover });
       },
 
-      startDraft: (type) => {
-        const defaults = FEATURE_INFO[type].defaults;
-        const params = { ...defaults, x: placementX(get().featureStatus, type === 'cylinder' ? defaults.radius : 0) };
+      startDraft: (type, preset = {}) => {
+        const s = get();
+        const info = FEATURE_INFO[type];
+        let params: ParamRecord = { ...info.defaults };
+        if (type === 'box' || type === 'cylinder') {
+          const bodies = new Set(bodyIds(s.features));
+          params.x = placementX(s.featureStatus, type === 'cylinder' ? Number(info.defaults.radius) : 0, bodies);
+        } else {
+          // Start from the selected solid when there is one, else the most recent.
+          const bodies = visibleBodies();
+          const selected = s.selection?.kind === 'feature' && bodies.includes(s.selection.id) ? s.selection.id : undefined;
+          params.target = selected ?? bodies[bodies.length - 1] ?? '';
+        }
+        params = { ...params, ...preset };
         seq += 1;
-        set({ draft: { id: seq, type, params }, activeTool: type, selection: null, settingsOpen: false, panels: { ...get().panels, inspector: true } });
+        set({ draft: { id: seq, type, params }, activeTool: type === 'boolean' ? (params.op as ToolId) : type === 'transform' ? 'move' : (type as ToolId), settingsOpen: false, panels: { ...s.panels, inspector: true } });
       },
-      setDraftParam: (key, mm) => {
+      setDraftParam: (key, value) => {
         const draft = get().draft;
         if (!draft || !(key in FEATURE_INFO[draft.type].defaults)) return;
-        set({ draft: { ...draft, params: { ...draft.params, [key]: mm } } });
+        let params = { ...draft.params, [key]: value };
+        // A solid cannot be both the target and a tool.
+        if (draft.type === 'boolean' && key === 'target') params = { ...params, tools: (params.tools as string[]).filter((t) => t !== value) };
+        const activeTool = draft.type === 'boolean' && key === 'op' ? (value as ToolId) : get().activeTool;
+        set({ draft: { ...draft, params }, activeTool });
       },
       cancelDraft: () => set({ draft: null, activeTool: 'select' }),
       commitDraft: () => {
@@ -214,26 +318,40 @@ export function createCadStore(options: CadStoreOptions = {}) {
         }
         const checked = validateParams(draft.type, draft.params);
         if (!checked.ok) return checked;
-        const feature = { id: newFeatureId(), name: nextFeatureName(draft.type, features), visible: true, type: draft.type, params: checked.params } as Feature;
-        set((s) => ({
-          features: [...s.features, feature],
-          featureStatus: { ...s.featureStatus, [feature.id]: { state: 'building' } },
+        const parsed = FeatureSchema.safeParse({
+          id: newFeatureId(),
+          name: nextFeatureName(featureLabel({ type: draft.type, params: checked.params }), features),
+          visible: true,
+          type: draft.type,
+          params: checked.params,
+        });
+        if (!parsed.success) return { ok: false, error: 'These settings are not valid.' };
+        const feature = parsed.data;
+        const next = [...features, feature];
+        const graph = validateGraph(next);
+        if (!graph.ok) return graph;
+        commit(`Add ${feature.name}`, { features: next }, {
           draft: null,
           activeTool: 'select',
           selection: { kind: 'feature', id: feature.id },
-          fitPending: true,
-        }));
+          fitPending: feature.type === 'box' || feature.type === 'cylinder',
+        });
         return { ok: true, id: feature.id };
       },
 
-      updateFeatureParam: (id, key, mm) => {
-        const feature = findFeature(id);
+      updateFeatureParam: (id, key, value) => {
+        const { features } = get();
+        const feature = features.find((f) => f.id === id);
         if (!feature) return { ok: false, error: 'That feature no longer exists.' };
-        const params = { ...(feature.params as Record<string, number>), [key]: mm };
-        const checked = validateParams(feature.type, params);
+        const checked = validateParams(feature.type, { ...(feature.params as ParamRecord), [key]: value });
         if (!checked.ok) return checked;
-        const next = { ...feature, params: checked.params } as Feature;
-        if (featureKey(next) !== featureKey(feature)) replaceFeature(next, true);
+        const parsed = FeatureSchema.safeParse({ ...feature, params: checked.params });
+        if (!parsed.success) return { ok: false, error: 'These settings are not valid.' };
+        if (featureKey(parsed.data) === featureKey(feature)) return { ok: true, id };
+        const next = features.map((f) => (f.id === id ? parsed.data : f));
+        const graph = validateGraph(next);
+        if (!graph.ok) return graph;
+        commit(`Change ${feature.name}`, { features: next });
         return { ok: true, id };
       },
       renameFeature: (id, name) => {
@@ -242,31 +360,80 @@ export function createCadStore(options: CadStoreOptions = {}) {
         if (!feature) return { ok: false, error: 'That feature no longer exists.' };
         if (!trimmed) return { ok: false, error: 'A feature needs a name.' };
         if (trimmed.length > MAX_NAME_LENGTH) return { ok: false, error: `Names can be up to ${MAX_NAME_LENGTH} characters.` };
-        if (trimmed !== feature.name) replaceFeature({ ...feature, name: trimmed }, false);
+        if (trimmed !== feature.name) {
+          commit(`Rename ${feature.name}`, { features: get().features.map((f) => (f.id === id ? { ...f, name: trimmed } : f)) });
+        }
         return { ok: true, id };
       },
       setFeatureVisible: (id, visible) => {
         const feature = findFeature(id);
         if (!feature || feature.visible === visible) return;
-        replaceFeature({ ...feature, visible }, false);
-        if (!visible) {
-          set((s) => ({
-            selection: s.selection?.kind === 'feature' && s.selection.id === id ? null : s.selection,
-            hover: s.hover?.kind === 'feature' && s.hover.id === id ? null : s.hover,
-          }));
-        }
+        commit(`${visible ? 'Show' : 'Hide'} ${feature.name}`, { features: get().features.map((f) => (f.id === id ? { ...f, visible } : f)) });
       },
-      removeFeature: (id) =>
+      removeFeature: (id) => {
+        const { features } = get();
+        const feature = features.find((f) => f.id === id);
+        if (!feature) return { ok: false, error: 'That feature no longer exists.' };
+        const consumer = consumersOf(features).get(id);
+        if (consumer) {
+          const by = features.find((f) => f.id === consumer)?.name ?? 'another feature';
+          return { ok: false, error: `${feature.name} is part of ${by}. Delete ${by} first.` };
+        }
+        // Deleting an operation gives its inputs back as separate solids.
+        commit(`Delete ${feature.name}`, { features: features.filter((f) => f.id !== id) });
+        return { ok: true, id };
+      },
+      renameProject: (name) => {
+        const trimmed = name.trim();
+        if (!trimmed) return { ok: false, error: 'A project needs a name.' };
+        if (trimmed.length > MAX_PROJECT_NAME) return { ok: false, error: `Project names can be up to ${MAX_PROJECT_NAME} characters.` };
+        if (trimmed !== get().projectName) commit('Rename project', { projectName: trimmed });
+        return { ok: true, id: 'project' };
+      },
+      newProject: () => {
+        const s = get();
+        if (s.features.length === 0 && s.projectName === DEFAULT_PROJECT_NAME) return;
+        commit('New project', { features: [], projectName: DEFAULT_PROJECT_NAME }, { draft: null, activeTool: 'select', selection: null });
+      },
+      undo: () =>
         set((s) => {
-          const featureStatus = { ...s.featureStatus };
-          delete featureStatus[id];
+          const entry = s.past[s.past.length - 1];
+          if (!entry) return {};
           return {
-            features: s.features.filter((f) => f.id !== id),
-            featureStatus,
-            selection: s.selection?.kind === 'feature' && s.selection.id === id ? null : s.selection,
-            hover: s.hover?.kind === 'feature' && s.hover.id === id ? null : s.hover,
+            past: s.past.slice(0, -1),
+            future: [{ label: entry.label, features: s.features, projectName: s.projectName }, ...s.future],
+            ...restore(entry, s),
           };
         }),
+      redo: () =>
+        set((s) => {
+          const entry = s.future[0];
+          if (!entry) return {};
+          return {
+            future: s.future.slice(1),
+            past: [...s.past, { label: entry.label, features: s.features, projectName: s.projectName }].slice(-HISTORY_LIMIT),
+            ...restore(entry, s),
+          };
+        }),
+      loadDocument: (doc) =>
+        set((s) => ({
+          projectName: doc.name,
+          createdAt: doc.createdAt,
+          features: doc.features,
+          featureStatus: statusesAfterChange([], doc.features, {}),
+          past: [],
+          future: [],
+          draft: null,
+          activeTool: 'select',
+          selection: null,
+          hover: null,
+          fitPending: doc.features.length > 0,
+          panels: s.panels,
+        })),
+      toDocument: (now = new Date()) => {
+        const s = get();
+        return { ...createDocument(s.projectName, s.features, now), createdAt: s.createdAt };
+      },
 
       applyBuild: (results, removed, unchanged) =>
         set((s) => {
