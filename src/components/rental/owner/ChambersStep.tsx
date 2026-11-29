@@ -15,7 +15,7 @@ import { Box as BoxIcon, CheckCircle2, CircleAlert, Copy, DoorOpen, Layers, Map 
 import { Btn, PORTAL_THEMES } from '@/components/portal/kit';
 import { ChamberSide, floorText } from '@/components/rental/owner/ChamberSide';
 import { BIG, Counter, Problems, StoragePicker, WallPicker } from '@/components/rental/owner/fields';
-import { Preview3D } from '@/components/rental/owner/Preview3D';
+import { firstStoreView, Preview3D } from '@/components/rental/owner/Preview3D';
 import { TwinCapacity } from '@/components/rental/owner/TwinCapacity';
 import { StoreDrawing } from '@/components/rental/owner/StoreDrawing';
 import { KitBox, type Kit } from '@/components/rental/owner/StoreSteps';
@@ -42,7 +42,7 @@ export function ChambersStep({
   onRemoveOlder: (c: ColdChamber) => void;
 }) {
   const { draft, model, shown } = kit;
-  const [view, setView] = useState<'drawing' | '3d'>('drawing');
+  const [view, setView] = useState<'drawing' | '3d'>(firstStoreView);
   const [more, setMore] = useState('1');
   const open = draft.chambers.find((c) => c.key === selected) ?? draft.chambers[0] ?? null;
   const openShown = open ? shown.chambers.find((mc) => mc.key === open.key) ?? null : null;

@@ -360,7 +360,7 @@ export function OwnerWizard({
         )}
 
         {step === 1 && <StoreStep kit={kit} />}
-        {step === 2 && <BuildingStep kit={kit} />}
+        {step === 2 && <BuildingStep kit={kit} listingId={listingId ?? 'new'} />}
         {step === 3 && <ChambersStep kit={kit} listingId={listingId ?? 'new'} selected={selected} onSelect={setSelected} older={older} onRemoveOlder={(c) => void removeOlder(c)} />}
         {step === 4 && (
           <div className="max-w-2xl space-y-4">

@@ -42,6 +42,19 @@ const IndustrialColdStoreTwin3D = dynamic(
   },
 );
 
+/**
+ * Which view the owner's form opens on beside it: the live 3D on a screen wide enough to keep it next to the form (it is
+ * rebuilt as they type); the drawing on a phone or when the phone asked to save data — 3D is one tap away there.
+ */
+export function firstStoreView(): 'drawing' | '3d' {
+  try {
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean } };
+    return !nav.connection?.saveData && window.innerWidth >= 1024 ? '3d' : 'drawing';
+  } catch {
+    return 'drawing';
+  }
+}
+
 const pill = (on: boolean) =>
   `inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-4 text-sm font-semibold ring-2 transition ${
     on ? 'bg-forest text-white ring-forest shadow' : 'bg-white text-forest-deep ring-slate-200 hover:ring-forest-mid'

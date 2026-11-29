@@ -103,7 +103,7 @@ interface Api {
   setData: (scene: StoreScene, cells: Cell[], free: number[], mineName?: string) => void;
   setActive: (index: number) => void;
   setView: (v: View3D) => void;
-  frame: (what: 'all' | 'door' | 'top' | number) => void;
+  frame: (what: 'all' | 'door' | 'top' | 'pick' | number) => void;
   /** Fly down to stand in front of one place, as from a seat in a stadium: its chamber open, the place in front of you. */
   seat: (chamber: number, floor: number, slot: string) => void;
   /** Take the chosen place's glow away (back to choosing). */
@@ -128,6 +128,8 @@ interface Api {
   world: (s: { floor: number | 'all'; mine: boolean }) => void;
   /** X-ray walls on/off (every wall turns glass at once). */
   xray: (on: boolean) => void;
+  /** The map from above: every roof off and every wall solid (real panels), to look down into all the chambers at once. */
+  cutaway: (on: boolean) => void;
 }
 
 /**
@@ -460,6 +462,18 @@ export function ColdStore3D({
   const [measure, setMeasure] = useState<Measure | null>(null);
   // The digital-twin controls (in addition to the camera pills and the place filters).
   const [xrayWalls, setXrayWalls] = useState(false);
+  // Book mode opens on the map from above, as a stadium is seen from above: every chamber's roof off, every wall its real solid
+  // panel, so every place can be seen and tapped.
+  const [cutaway, setCutaway] = useState(mode === 'book');
+  const cutFirst = useRef(cutaway);
+  useEffect(() => {
+    cutFirst.current = cutaway;
+  }, [cutaway]);
+  // The 3D is set up once; it starts with the see-inside setting as it is then (a later change reaches it through api.xray).
+  const xrayFirst = useRef(xrayWalls);
+  useEffect(() => {
+    xrayFirst.current = xrayWalls;
+  }, [xrayWalls]);
   // The Blender kit's real geometries, loaded in the BACKGROUND: the 3D world
   // always mounts with its own procedural kit first (well under 400 ms, never
   // waiting on a network), and rebuilds once with the real shapes when the
@@ -631,6 +645,7 @@ export function ColdStore3D({
   // Floor slice and grower highlight, also without building the places again.
   useEffect(() => safe(() => api.current?.world({ floor: floorShown ?? 'all', mine: myHighlight })), [safe, floorShown, myHighlight, shownCells]);
   useEffect(() => safe(() => api.current?.xray(xrayWalls)), [safe, xrayWalls]);
+  useEffect(() => safe(() => api.current?.cutaway(cutaway)), [safe, cutaway]);
 
   useEffect(() => {
     const el = host.current;
@@ -845,7 +860,8 @@ export function ColdStore3D({
       let last = 0;
       let held = 0;
       // X-ray walls: every wall of the store turns glass at once (the 3D toggle).
-      let xrayNow = false;
+      let xrayNow = xrayFirst.current;
+      let cutNow = cutFirst.current;
       // The chamber that is open (its index; -1 when none): every other chamber stays a closed room under its roof.
       let openNow = -1;
       const me: Walker & { heading: number; pitch: number } = { x: 0, y: 0, level: 1, inside: -1, heading: Math.PI / 2, pitch: -0.08 };
@@ -856,7 +872,7 @@ export function ColdStore3D({
       let flight: { from: number[]; to: number[]; t0: number; dur: number } | null = null;
       // The view last chosen (whole store, from the door, from above, a chamber) until the camera is moved by hand:
       // when the view changes size (a phone turned, buttons growing on a phone) it is framed again, so nothing is cut off.
-      let framed: 'all' | 'door' | 'top' | number | null = null;
+      let framed: 'all' | 'door' | 'top' | 'pick' | number | null = null;
       const setPose = (pos: number[], target: number[], instant: boolean, dur = 700) => {
         if (instant || reduceMotion) {
           camera.position.set(pos[0], pos[1], pos[2]);
@@ -909,7 +925,7 @@ export function ColdStore3D({
         controls.maxDistance = Math.max(60, dist * 4);
         setPose([cx + dir.x * dist, cy + dir.y * dist, cz + dir.z * dist], [cx, cy, cz], instant);
       };
-      const frame = (what: 'all' | 'door' | 'top' | number, instant = false) => {
+      const frame = (what: 'all' | 'door' | 'top' | 'pick' | number, instant = false) => {
         const s = shown;
         if (!s) return;
         framed = what;
@@ -921,6 +937,16 @@ export function ColdStore3D({
         }
         const b = s.bounds;
         if (what === 'all') return fit(b.x, b.y, b.w, b.d, s.height + 1.5, instant); // and the names over the chambers
+        if (what === 'pick') {
+          // The stadium map: from high above, tipped a little towards the entrance side, the whole store filling the view.
+          const v = T.MathUtils.degToRad(camera.fov / 2);
+          const hv = Math.atan(Math.tan(v) * aspect());
+          const dist = Math.max((b.w * 0.56) / Math.tan(hv), (b.d * 0.62) / Math.tan(v)) + s.height;
+          const cx = wx(origin, b.x + b.w / 2);
+          const cz = wz(origin, b.y + b.d / 2);
+          controls.maxDistance = Math.max(controls.maxDistance, dist * 2);
+          return setPose([cx, dist * 0.98, cz + dist * 0.2], [cx, 0, cz], instant);
+        }
         if (what === 'top') {
           const v = T.MathUtils.degToRad(camera.fov / 2);
           const hv = Math.atan(Math.tan(v) * aspect());
@@ -988,7 +1014,8 @@ export function ColdStore3D({
           const upright = w.d >= w.w;
           const along = upright ? Math.sign(door.y - stand.y) || -1 : Math.sign(door.x - stand.x) || -1;
           const room = upright ? (along > 0 ? w.y + w.d - 0.4 - stand.y : stand.y - (w.y + 0.4)) : along > 0 ? w.x + w.w - 0.4 - stand.x : stand.x - (w.x + 0.4);
-          const step = Math.max(0, Math.min(3.2, room));
+          // Further back for tall stacks, so the whole stack and its neighbours fit the view.
+          const step = Math.max(0, Math.min(Math.max(3.2, f.stackH * 0.6), room));
           stand = upright ? { x: stand.x, y: stand.y + along * step } : { x: stand.x + along * step, y: stand.y };
         }
         if (Math.hypot(stand.x - pc.x, stand.y - pc.y) < 2) {
@@ -1168,6 +1195,8 @@ export function ColdStore3D({
           if (latest.current.mode === 'book' && mode3 === 'orbit' && (cell.look === 'free' || cell.look === 'part')) {
             seat(cell.chamber, cell.floor, cell.slot);
             setSeatAt({ chamber: cell.chamber, floor: cell.floor, slot: cell.slot });
+            setCutaway(false);
+            setInfo(null);
           }
         }
       };
@@ -1401,7 +1430,7 @@ export function ColdStore3D({
         if (fresh) showRoute();
         setActive(latest.current.activeIndex);
         if (first || moved) {
-          frame('all', true);
+          frame(latest.current.mode === 'book' ? 'pick' : 'all', true);
           if (mode3 === 'walk') toMainDoor();
         } else if (mode3 === 'walk') {
           placeWalker();
@@ -1425,9 +1454,9 @@ export function ColdStore3D({
        * Labels stay readable however far away they are.
        */
       const render = () => {
-        if (shell) faceWalls(kit, shell.walls, mode3 === 'walk' ? null : { x: camera.position.x, z: camera.position.z }, xrayNow, openNow);
+        if (shell) faceWalls(kit, shell.walls, mode3 === 'walk' ? null : { x: camera.position.x, z: camera.position.z }, xrayNow && !cutNow, openNow, cutNow && mode3 !== 'walk');
         // From outside a chamber wears its roof, except the open one (and every chamber in x-ray mode); walking the ceiling stands in for it.
-        if (shell) for (const roof of shell.roofs) roof.visible = mode3 !== 'walk' && !xrayNow && openNow >= 0 && roof.userData.chamber !== openNow;
+        if (shell) for (const roof of shell.roofs) roof.visible = mode3 !== 'walk' && !xrayNow && !cutNow && openNow >= 0 && roof.userData.chamber !== openNow;
         // Ceilings, roof and lights only when walking: from outside the roof is off so you can look in.
         if (shell) shell.walkOnly.visible = mode3 === 'walk';
         world3.fog = mode3 === 'walk' ? haze : null;
@@ -1478,7 +1507,7 @@ export function ColdStore3D({
           cv.setAttribute('aria-label', 'The whole cold store in 3D. Drag to turn it, pinch or scroll to zoom.');
           setTarget(null);
           if (orbitPose) setPose(orbitPose.pos, orbitPose.target, true);
-          else frame('all', true);
+          else frame(latest.current.mode === 'book' ? 'pick' : 'all', true);
         }
         dirty = true;
         kick();
@@ -1741,6 +1770,11 @@ export function ColdStore3D({
           dirty = true;
           kick();
         },
+        cutaway: (on) => {
+          cutNow = on;
+          dirty = true;
+          kick();
+        },
       };
       setData(latest.current.scene, latest.current.cells, latest.current.free, latest.current.mineName);
       setView(latest.current.view);
@@ -1872,6 +1906,7 @@ export function ColdStore3D({
     setInfo(null);
     api.current?.seat(ci, pick.floor, pick.slot);
     setSeatAt({ chamber: ci, floor: pick.floor, slot: pick.slot });
+    setCutaway(false);
   };
   // The chosen place's bar over the foot of the view, as on a stadium seat view: where it is, its room and rent, "Other places"
   // (back to the chamber) and "Book & pay now" (on to confirming and paying the owner).
@@ -1901,10 +1936,10 @@ export function ColdStore3D({
           type="button"
           data-kr-plain
           onClick={() => {
-            const ci = seatAt.chamber;
             setSeatAt(null);
             api.current?.clearSeat();
-            api.current?.frame(ci);
+            setCutaway(true);
+            api.current?.frame('pick');
           }}
           className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center rounded-full px-3 text-xs font-semibold text-white/90 ring-1 ring-white/25 hover:bg-white/10"
         >
@@ -1947,8 +1982,8 @@ export function ColdStore3D({
     <div className="space-y-2">
       {mode === 'book' && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-forest-soft px-4 py-2.5 text-base font-semibold text-forest-deep ring-1 ring-[#CFE0D6]">
-          <span>{walking ? '1. Walk up to a stack.' : '1. Tap a chamber to open it.'}</span>
-          <span>{walking ? '2. Tap a free stack to choose it.' : '2. Tap a free stack to choose it.'}</span>
+          <span>{walking ? '1. Walk up to a stack.' : '1. Look down on the store.'}</span>
+          <span>{walking ? '2. Tap a free stack to choose it.' : '2. Tap a free stack: you fly down to it.'}</span>
           <span>3. Press Book & pay now.</span>
         </p>
       )}
@@ -1964,10 +1999,26 @@ export function ColdStore3D({
           </button>
         ) : (
           <>
-            <button type="button" onClick={() => api.current?.frame('all')} className={chip(false)}>
+            {mode === 'book' && (
+              <button
+                type="button"
+                data-testid="pick-from-above"
+                onClick={() => {
+                  setSeatAt(null);
+                  api.current?.clearSeat();
+                  setInfo(null);
+                  setCutaway(true);
+                  api.current?.frame('pick');
+                }}
+                className={`${chip(true)} shadow-sm`}
+              >
+                <ScanEye className="h-4 w-4" aria-hidden /> Pick from above
+              </button>
+            )}
+            <button type="button" onClick={() => { setCutaway(false); api.current?.frame('all'); }} className={chip(false)}>
               <Maximize2 className="h-4 w-4" aria-hidden /> Whole store
             </button>
-            <button type="button" onClick={() => api.current?.frame('door')} className={chip(false)}>
+            <button type="button" onClick={() => { setCutaway(false); api.current?.frame('door'); }} className={chip(false)}>
               <DoorOpen className="h-4 w-4" aria-hidden /> View from the door
             </button>
             <button type="button" onClick={() => api.current?.frame('top')} className={chip(false)}>

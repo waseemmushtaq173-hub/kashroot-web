@@ -70,7 +70,8 @@ export function BookingTestPage() {
             manager_phone: null,
             state: 'Jammu & Kashmir',
             area: null,
-            building: null,
+            // The building the owner typed, as a published store carries it (rental_listings.building).
+            building: model.building ?? null,
             // A test owner's own payout address: this page exists only for tests and saves nothing.
             owner_payout_upi: 'test-owner@testbank',
             owner_bank_account_name: 'Test Owner',

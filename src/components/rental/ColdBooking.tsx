@@ -802,6 +802,9 @@ export function ColdBooking({
               facilityName={l.title}
               facilityId={l.id}
               onBookNow={toConfirm}
+              initialView="3d"
+              // The building the owner saved with the store: drawn at once (read from the store only when this copy has none).
+              building={l.building ?? undefined}
             />
           )}
           {taken && (
