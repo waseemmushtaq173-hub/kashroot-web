@@ -132,7 +132,7 @@ test.describe('toolbar phases', () => {
   test('every tool the workspace promises is listed once, with a real phase', () => {
     const ids = TOOLS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ['new', 'open', 'save', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'move', 'measure', 'fit', 'grid', 'axes', 'export', 'settings']) {
+    for (const id of ['new', 'open', 'save', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure', 'fit', 'grid', 'axes', 'export', 'settings']) {
       expect(ids, id).toContain(id);
     }
     for (const t of TOOLS) {
@@ -146,7 +146,7 @@ test.describe('toolbar phases', () => {
     // Raise this list together with CURRENT_PHASE and NOT_BUILT_YET, never ahead of the code.
     expect(CURRENT_PHASE).toBe(4);
     expect([...NOT_BUILT_YET]).toEqual(['measure']);
-    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'move', 'fit', 'grid', 'axes', 'settings']);
+    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'fit', 'grid', 'axes', 'settings']);
     // A tool of a later phase, or of this one but not built yet, is never enabled.
     expect(isToolAvailable(TOOLS.find((t) => t.id === 'measure')!)).toBe(false);
     expect(isToolAvailable(TOOLS.find((t) => t.id === 'save')!)).toBe(false);

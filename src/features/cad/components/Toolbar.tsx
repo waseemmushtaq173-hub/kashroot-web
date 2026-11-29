@@ -12,6 +12,7 @@ import {
   Grid3x3,
   Maximize,
   Move3d,
+  Octagon,
   PackageOpen,
   MousePointer2,
   PanelLeft,
@@ -22,6 +23,7 @@ import {
   Ruler,
   Save,
   Settings,
+  SquareRoundCorner,
   SquaresIntersect,
   SquaresSubtract,
   SquaresUnite,
@@ -53,6 +55,8 @@ const ICONS: Record<ToolId, LucideIcon> = {
   cut: SquaresSubtract,
   intersect: SquaresIntersect,
   shell: PackageOpen,
+  fillet: SquareRoundCorner,
+  chamfer: Octagon,
   move: Move3d,
   measure: Ruler,
   fit: Maximize,
@@ -87,8 +91,8 @@ function ToolButton({ tool, pressed, onRun, blocked, label }: { tool: ToolDef; p
       title={title}
       onClick={onRun}
       className={cx(
-        // Labels need about 1600 px for all twenty-two tools; narrower screens get icons with tooltips, so nothing scrolls off from 1024 px up.
-        'relative my-1 flex min-w-[2.25rem] flex-col items-center justify-center gap-1 rounded-md px-1.5 transition-colors min-[1600px]:min-w-[3.25rem]',
+        // Labels need about 1600 px for all twenty-four tools; narrower screens get 32 px icons with tooltips, so nothing scrolls off from 1024 px up.
+        'relative my-1 flex min-w-[2rem] flex-col items-center justify-center gap-1 rounded-md px-1.5 transition-colors min-[1600px]:min-w-[3.25rem]',
         available && !blocked ? 'text-ink hover:bg-forest-soft' : 'cursor-not-allowed text-ink-soft/40',
         pressed && 'bg-forest-soft text-forest ring-1 ring-inset ring-forest/25',
       )}
@@ -151,7 +155,7 @@ export function Toolbar() {
   };
 
   const pressedOf = (id: ToolId): boolean | undefined => {
-    if (['select', 'box', 'cylinder', 'sketch', 'extrude', 'revolve', 'union', 'cut', 'intersect', 'shell', 'move'].includes(id)) return activeTool === id;
+    if (['select', 'box', 'cylinder', 'sketch', 'extrude', 'revolve', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move'].includes(id)) return activeTool === id;
     if (id === 'grid') return showGrid;
     if (id === 'axes') return showAxes;
     if (id === 'settings') return settingsOpen;
@@ -164,7 +168,7 @@ export function Toolbar() {
     if (id === 'select') s.cancelDraft();
     else if (id === 'box' || id === 'cylinder' || id === 'sketch' || id === 'extrude' || id === 'revolve') s.startDraft(id);
     else if (id === 'union' || id === 'cut' || id === 'intersect') s.startDraft('boolean', { op: id });
-    else if (id === 'shell') s.startDraft('shell');
+    else if (id === 'shell' || id === 'fillet' || id === 'chamfer') s.startDraft(id);
     else if (id === 'move') s.startDraft('transform');
     else if (id === 'undo') s.undo();
     else if (id === 'redo') s.redo();

@@ -1,9 +1,10 @@
 /**
  * Features: the parametric building blocks of a model.
  *
- * Primitives (box, cylinder) make a solid from numbers. Operations
- * (boolean, shell, transform) make a solid from earlier features, which
- * they name by id: those are the model's dependencies (see graph.ts).
+ * Primitives (box, cylinder) make a solid from numbers, and a sketch makes
+ * a flat outline. Operations (extrude, revolve, boolean, shell, fillet,
+ * chamfer, transform) make a solid from earlier features, which they name
+ * by id: those are the model's dependencies (see graph.ts).
  *
  * The same schemas check parameters in the workspace, when a project file
  * is loaded, and again in the geometry worker, so a bad value is caught
@@ -14,7 +15,7 @@ import { z } from 'zod';
 import { sketchProblem } from '@/features/cad/documents/sketch';
 import { formatMm, type LengthRules } from '@/features/cad/types/units';
 
-export const FEATURE_TYPES = ['box', 'cylinder', 'sketch', 'extrude', 'revolve', 'boolean', 'shell', 'transform'] as const;
+export const FEATURE_TYPES = ['box', 'cylinder', 'sketch', 'extrude', 'revolve', 'boolean', 'shell', 'fillet', 'chamfer', 'transform'] as const;
 export type FeatureType = (typeof FEATURE_TYPES)[number];
 export type PrimitiveType = 'box' | 'cylinder';
 
@@ -62,6 +63,15 @@ export type BooleanOp = (typeof BOOLEAN_OPS)[number];
 export const OPEN_SIDES = ['none', 'top', 'bottom', 'front', 'back', 'left', 'right'] as const;
 export type OpenSide = (typeof OPEN_SIDES)[number];
 
+/**
+ * Which edges Fillet and Chamfer work on, as rules rather than picked edges:
+ * a rule still means the same edges after the solid is edited, where a
+ * picked edge could vanish or change. Seams (where a curved face meets
+ * itself, as on a cylinder's side) are never edges to round.
+ */
+export const EDGE_RULES = ['vertical', 'horizontal', 'top', 'bottom', 'all'] as const;
+export type EdgeRule = (typeof EDGE_RULES)[number];
+
 const size = z.number().min(SIZE_LIMITS.minMm).max(SIZE_LIMITS.maxMm);
 const position = z.number().min(POSITION_LIMITS.minMm).max(POSITION_LIMITS.maxMm);
 const thickness = z.number().min(THICKNESS_LIMITS.minMm).max(THICKNESS_LIMITS.maxMm);
@@ -85,6 +95,8 @@ export const ExtrudeParamsSchema = z.strictObject({ target: ref, distance: size,
 export const RevolveParamsSchema = z.strictObject({ target: ref, axis: z.enum(REVOLVE_AXES), angle: turn });
 export const BooleanParamsSchema = z.strictObject({ op: z.enum(BOOLEAN_OPS), target: ref, tools: z.array(ref).min(1).max(MAX_TOOLS) });
 export const ShellParamsSchema = z.strictObject({ target: ref, thickness, open: z.enum(OPEN_SIDES) });
+export const FilletParamsSchema = z.strictObject({ target: ref, radius: size, edges: z.enum(EDGE_RULES) });
+export const ChamferParamsSchema = z.strictObject({ target: ref, distance: size, edges: z.enum(EDGE_RULES) });
 export const TransformParamsSchema = z.strictObject({ target: ref, dx: position, dy: position, dz: position, rotateZ: angle });
 
 export const PARAMS_SCHEMAS = {
@@ -95,6 +107,8 @@ export const PARAMS_SCHEMAS = {
   revolve: RevolveParamsSchema,
   boolean: BooleanParamsSchema,
   shell: ShellParamsSchema,
+  fillet: FilletParamsSchema,
+  chamfer: ChamferParamsSchema,
   transform: TransformParamsSchema,
 } as const;
 
@@ -105,6 +119,8 @@ export type ExtrudeParams = z.infer<typeof ExtrudeParamsSchema>;
 export type RevolveParams = z.infer<typeof RevolveParamsSchema>;
 export type BooleanParams = z.infer<typeof BooleanParamsSchema>;
 export type ShellParams = z.infer<typeof ShellParamsSchema>;
+export type FilletParams = z.infer<typeof FilletParamsSchema>;
+export type ChamferParams = z.infer<typeof ChamferParamsSchema>;
 export type TransformParams = z.infer<typeof TransformParamsSchema>;
 
 const common = {
@@ -123,6 +139,8 @@ export const FeatureSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...common, type: z.literal('revolve'), params: RevolveParamsSchema }),
   z.strictObject({ ...common, type: z.literal('boolean'), params: BooleanParamsSchema }),
   z.strictObject({ ...common, type: z.literal('shell'), params: ShellParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('fillet'), params: FilletParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('chamfer'), params: ChamferParamsSchema }),
   z.strictObject({ ...common, type: z.literal('transform'), params: TransformParamsSchema }),
 ]);
 
@@ -134,6 +152,8 @@ export type ExtrudeFeature = Extract<Feature, { type: 'extrude' }>;
 export type RevolveFeature = Extract<Feature, { type: 'revolve' }>;
 export type BooleanFeature = Extract<Feature, { type: 'boolean' }>;
 export type ShellFeature = Extract<Feature, { type: 'shell' }>;
+export type FilletFeature = Extract<Feature, { type: 'fillet' }>;
+export type ChamferFeature = Extract<Feature, { type: 'chamfer' }>;
 export type TransformFeature = Extract<Feature, { type: 'transform' }>;
 
 /** Parameters while a form is open: numbers, ids, lists of ids, or a polygon's flat list of corner coordinates. */
@@ -170,6 +190,23 @@ export const OPEN_SIDE_LABELS: Record<OpenSide, string> = {
   back: 'Back (+Y)',
   left: 'Left (−X)',
   right: 'Right (+X)',
+};
+
+export const EDGE_RULE_LABELS: Record<EdgeRule, string> = {
+  vertical: 'Vertical edges (wall corners)',
+  horizontal: 'Horizontal edges',
+  top: 'Edges round the top',
+  bottom: 'Edges round the bottom',
+  all: 'All edges',
+};
+
+/** "vertical edges", for messages. */
+export const EDGE_RULE_WORDS: Record<EdgeRule, string> = {
+  vertical: 'vertical edges',
+  horizontal: 'horizontal edges',
+  top: 'edges round its top',
+  bottom: 'edges round its bottom',
+  all: 'edges',
 };
 
 export const FEATURE_INFO: Record<FeatureType, FeatureInfo> = {
@@ -236,6 +273,18 @@ export const FEATURE_INFO: Record<FeatureType, FeatureInfo> = {
     defaults: { target: '', thickness: 100, open: 'none' },
     hint: 'Walls grow inward, so the outer size stays the same. Hollow a solid before cutting openings into it.',
   },
+  fillet: {
+    label: 'Fillet',
+    fields: [{ key: 'radius', label: 'Radius', kind: 'size' }],
+    defaults: { target: '', radius: 100, edges: 'vertical' },
+    hint: 'Rounds the chosen edges of a solid. Outside corners lose material and inside corners gain it.',
+  },
+  chamfer: {
+    label: 'Chamfer',
+    fields: [{ key: 'distance', label: 'Distance', kind: 'size' }],
+    defaults: { target: '', distance: 50, edges: 'vertical' },
+    hint: 'Bevels the chosen edges of a solid with a flat face set back the same distance on both sides (45°).',
+  },
   transform: {
     label: 'Move',
     fields: [
@@ -282,7 +331,7 @@ export function validateParams(type: FeatureType, params: Record<string, unknown
   }
   if (key === 'points') return { ok: false, error: `A polygon needs ${MIN_POLYGON_CORNERS} to ${MAX_POLYGON_CORNERS} corners, each within ${formatMm(POSITION_LIMITS.maxMm)} of the origin.` };
   if (key === 'target') return { ok: false, error: type === 'extrude' || type === 'revolve' ? 'Pick the sketch to use.' : 'Pick the solid to work on.' };
-  if (['op', 'open', 'plane', 'profile', 'direction', 'axis'].includes(key)) return { ok: false, error: 'Choose one of the listed options.' };
+  if (['op', 'open', 'plane', 'profile', 'direction', 'axis', 'edges'].includes(key)) return { ok: false, error: 'Choose one of the listed options.' };
   return { ok: false, error: `These ${FEATURE_INFO[type].label.toLowerCase()} settings are not valid.` };
 }
 
