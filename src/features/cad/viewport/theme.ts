@@ -19,6 +19,12 @@ export const VIEWPORT_COLORS = {
   edgeSelected: '#2A238C',
   sketch: '#6358E0',
   sketchEdge: '#3730A3',
+  /** Cold-store chambers: pale panels, wooden bins, a painted walkway and grey-blue cooling units. */
+  panel: '#E4E8EF',
+  bin: '#C9A47A',
+  binEdge: '#6E5235',
+  aisle: '#E6D58A',
+  cooler: '#93A7BE',
 } as const;
 
 /** Name of the group "Fit view" frames. Everything that belongs to the model goes inside it. */

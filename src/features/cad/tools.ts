@@ -6,7 +6,7 @@
  * phase's tools are implemented and tested.
  */
 
-export const CURRENT_PHASE = 4;
+export const CURRENT_PHASE = 5;
 
 export type ToolId =
   | 'new'
@@ -21,6 +21,7 @@ export type ToolId =
   | 'revolve'
   | 'box'
   | 'cylinder'
+  | 'chamber'
   | 'union'
   | 'cut'
   | 'intersect'
@@ -72,6 +73,7 @@ export const TOOLS: readonly ToolDef[] = [
   { id: 'revolve', label: 'Revolve', group: 'create', phase: 4, hint: 'Spin a sketch round an axis into a solid.', needs: { kind: 'sketch', count: 1, reason: 'Needs a sketch.' } },
   { id: 'box', label: 'Box', group: 'create', phase: 2, hint: 'Add a box from length, width and height.' },
   { id: 'cylinder', label: 'Cylinder', group: 'create', phase: 2, hint: 'Add a cylinder from radius and height.' },
+  { id: 'chamber', label: 'Chamber', group: 'create', phase: 5, hint: 'A cold-store chamber: insulated panels, a door, and stacks of bins laid out inside, with its floor area, volume and bin count worked out.' },
   { id: 'union', label: 'Union', group: 'combine', phase: 3, hint: 'Join solids into one.', needs: { kind: 'solid', count: 2, reason: 'Needs two solids.' } },
   { id: 'cut', label: 'Cut', group: 'combine', phase: 3, hint: 'Remove one solid from another, for example a door opening.', needs: { kind: 'solid', count: 2, reason: 'Needs two solids.' } },
   { id: 'intersect', label: 'Intersect', group: 'combine', phase: 3, hint: 'Keep only where solids overlap.', needs: { kind: 'solid', count: 2, reason: 'Needs two solids.' } },

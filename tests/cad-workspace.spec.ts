@@ -46,7 +46,7 @@ test.describe('KashForge workspace', () => {
     await expect(page).toHaveTitle(/KashForge/);
     await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible();
 
-    for (const id of ['new', 'select', 'sketch', 'box', 'cylinder', 'fit', 'grid', 'axes', 'settings']) {
+    for (const id of ['new', 'select', 'sketch', 'box', 'cylinder', 'chamber', 'fit', 'grid', 'axes', 'settings']) {
       await expect(page.locator(`[data-tool="${id}"]`), id).toBeEnabled();
     }
     // Built, but waiting for something to work on: disabled with the reason as the tooltip.
@@ -336,6 +336,46 @@ test.describe('KashForge workspace', () => {
     await expect(clearance).toContainText('They share 500 L');
     await page.keyboard.press('Escape');
     await expect(clearance).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test('designs a cold-store chamber: panels built by OpenCASCADE, bins laid out by Kashroot\u2019s rules, figures with formulas', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    const properties = page.getByRole('complementary', { name: 'Properties' });
+
+    await page.locator('[data-tool="chamber"]').click();
+    const form = page.getByRole('form', { name: 'New chamber' });
+    // The figures follow the values while the form is open.
+    const preview = form.getByRole('region', { name: 'Chamber figures' });
+    await expect(preview).toContainText('96 m\u00B2');
+    await expect(preview).toContainText('192');
+    await form.getByLabel('Kg in one bin').fill('350');
+    await form.getByLabel('Kg in one bin').press('Tab');
+    await expect(preview).toContainText('67.2 t');
+    await form.getByRole('button', { name: 'Create chamber' }).click();
+
+    // Built: OpenCASCADE's panel volume is the formula's 43.528 m³.
+    const figures = properties.getByRole('region', { name: 'Chamber figures' });
+    await expect(figures).toContainText('Measured by OpenCASCADE.', { timeout: 60_000 });
+    await expect(figures).toContainText('43.528 m\u00B3');
+    await expect(figures).toContainText('8 rows from the door \u00D7 4 stacks');
+    await expect(properties.getByLabel('See through the panels')).toBeChecked();
+
+    // A longer chamber: 9 rows, 216 bins, and the panels are rebuilt.
+    const length = properties.getByLabel('Length, door to back wall');
+    await length.fill('14 m');
+    await length.press('Enter');
+    await expect(figures).toContainText('9 rows from the door');
+    await expect(figures).toContainText('216 bins \u00D7 350 kg');
+    await expect(figures).toContainText(`${Number(((8.2 * 14.2 * 6.2 - 14 * 8 * 6 - 0.72)).toFixed(3))} m\u00B3`, { timeout: 30_000 });
+
+    // A door wider than the wall is refused with the reason.
+    const doorWidth = properties.getByLabel('Door width');
+    await doorWidth.fill('6 m');
+    await doorWidth.press('Enter');
+    await expect(properties.getByRole('alert')).toContainText('The door does not fit in the front wall');
     expect(errors).toEqual([]);
   });
 

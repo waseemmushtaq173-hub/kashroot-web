@@ -9,14 +9,17 @@ import { bodyIds } from '@/features/cad/documents/graph';
 import { useKernel } from '@/features/cad/engine/KernelProvider';
 import type { MeshEntry } from '@/features/cad/engine/meshCache';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
+import { ChamberContents } from '@/features/cad/viewport/ChamberContents';
 import { CLICK_TOLERANCE_PX, VIEWPORT_COLORS } from '@/features/cad/viewport/theme';
 
 function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
   const isSketch = feature.type === 'sketch';
+  const isChamber = feature.type === 'chamber';
   const api = useCadStoreApi();
+  const seeThrough = useCad((s) => s.seeThrough) && isChamber;
   const selected = useCad((s) => s.selection?.kind === 'feature' && s.selection.id === feature.id);
   const hovered = useCad((s) => s.hover?.kind === 'feature' && s.hover.id === feature.id);
-  const color = selected ? VIEWPORT_COLORS.solidSelected : hovered ? VIEWPORT_COLORS.solidHover : VIEWPORT_COLORS.solid;
+  const color = selected ? VIEWPORT_COLORS.solidSelected : hovered ? VIEWPORT_COLORS.solidHover : isChamber ? VIEWPORT_COLORS.panel : VIEWPORT_COLORS.solid;
 
   const onOver = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
@@ -39,14 +42,19 @@ function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
         {isSketch ? (
           // A sketch is a flat outline, not a solid: see-through, both sides, unlit.
           <meshBasicMaterial color={selected ? VIEWPORT_COLORS.datumSelected : hovered ? VIEWPORT_COLORS.datumHover : VIEWPORT_COLORS.sketch} transparent opacity={selected ? 0.32 : 0.22} side={DoubleSide} depthWrite={false} />
+        ) : seeThrough ? (
+          // A chamber's panels, see-through so the stacks inside show; both sides, so the inner faces show too.
+          // Keyed: switching between see-through and solid makes a fresh material, as three.js needs.
+          <meshStandardMaterial key="see-through" color={color} roughness={0.85} metalness={0} transparent opacity={selected || hovered ? 0.3 : 0.16} side={DoubleSide} depthWrite={false} />
         ) : (
           // Pushed back slightly so edges and datum planes draw cleanly on its faces.
-          <meshStandardMaterial color={color} roughness={0.85} metalness={0} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+          <meshStandardMaterial key="solid" color={color} roughness={0.85} metalness={0} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
         )}
       </mesh>
       <lineSegments geometry={entry.edges} dispose={null}>
         <lineBasicMaterial color={selected ? VIEWPORT_COLORS.edgeSelected : isSketch ? VIEWPORT_COLORS.sketchEdge : VIEWPORT_COLORS.edge} />
       </lineSegments>
+      {feature.type === 'chamber' && <ChamberContents params={feature.params} />}
     </group>
   );
 }

@@ -12,6 +12,7 @@ import type { AnyShape, Edge, Face, Shape3D } from 'replicad';
 import type { OpenCascadeInstance } from 'replicad-opencascadejs';
 
 import { EDGE_RULE_WORDS, type BooleanParams, type EdgeRule, type ExtrudeParams, type Feature, type OpenSide, type RevolveParams, type ShellParams, type SketchParams, type TransformParams } from '@/features/cad/documents/features';
+import { chamberBoxes, type ChamberParams } from '@/features/cad/documents/chamber';
 import { PLANE_AXES, planeOrigin, polygonCorners, revolveProblem } from '@/features/cad/documents/sketch';
 import { OperationError } from '@/features/cad/engine/errors';
 import type { Bounds, MeshPayload } from '@/features/cad/engine/protocol';
@@ -66,6 +67,28 @@ export function makeFeatureShape(kernel: Kernel, feature: Feature, inputs: Input
     }
     case 'transform':
       return transformShape(inputs.solid(feature.params.target), feature.params);
+    case 'chamber':
+      return chamberShape(kernel, feature.params);
+  }
+}
+
+/**
+ * A chamber's insulated panels as one solid: its outline less the room
+ * inside, less the door opening through the front wall. The bins and
+ * cooling units inside are drawn from the layout, not built here.
+ */
+export function chamberShape(kernel: Kernel, p: ChamberParams): Shape3D {
+  const r = kernel.replicad;
+  const { outer, inner, door } = chamberBoxes(p);
+  const shell = r.makeBox(outer.min, outer.max);
+  const room = r.makeBox(inner.min, inner.max);
+  const opening = r.makeBox(door.min, door.max);
+  let walls: Shape3D | null = null;
+  try {
+    walls = shell.cut(room);
+    return walls.cut(opening);
+  } finally {
+    for (const s of [shell, room, opening, walls]) s?.delete();
   }
 }
 
