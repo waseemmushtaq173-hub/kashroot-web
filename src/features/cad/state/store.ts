@@ -188,6 +188,7 @@ export interface CadState {
   settingsOpen: boolean;
   licencesOpen: boolean;
   projectsOpen: boolean;
+  exportOpen: boolean;
 
   select: (selection: Selection) => void;
   setHover: (selection: Selection) => void;
@@ -221,6 +222,7 @@ export interface CadState {
   setSettingsOpen: (open: boolean) => void;
   setLicencesOpen: (open: boolean) => void;
   setProjectsOpen: (open: boolean) => void;
+  setExportOpen: (open: boolean) => void;
   startMeasure: () => void;
   setMeasurePick: (slot: 'a' | 'b', id: string) => void;
   /** Keeps an answer only if it is for the two bodies picked now, as they are now. */
@@ -369,6 +371,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
       settingsOpen: false,
       licencesOpen: false,
       projectsOpen: false,
+      exportOpen: false,
 
       select: (selection) => {
         const s = get();
@@ -620,6 +623,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setLicencesOpen: (licencesOpen) => set({ licencesOpen }),
       setProjectsOpen: (projectsOpen) => set({ projectsOpen }),
+      setExportOpen: (exportOpen) => set({ exportOpen }),
 
       startMeasure: () => {
         const s = get();

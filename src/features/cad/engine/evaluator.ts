@@ -18,7 +18,7 @@ import { FeatureSchema, featureKey, type Feature } from '@/features/cad/document
 import { featureInputs } from '@/features/cad/documents/graph';
 import { OperationError, describeKernelError, type KernelError } from '@/features/cad/engine/errors';
 import { isValidShape, makeFeatureShape, meshShape, meshTolerances, shapeBounds, type Kernel } from '@/features/cad/engine/geometry';
-import type { Bounds, BuiltEvent, Contact, FeatureResult, MeasureOutcome } from '@/features/cad/engine/protocol';
+import type { Bounds, BuiltEvent, Contact, ExportOutcome, FeatureResult, MeasureOutcome } from '@/features/cad/engine/protocol';
 import type { Vec3 } from '@/features/cad/utils/camera';
 import { formatMm } from '@/features/cad/types/units';
 
@@ -263,6 +263,25 @@ export class Evaluator {
       return { ok: false, a, b, message: describeKernelError(e, oc).message };
     } finally {
       tool.delete();
+    }
+  }
+
+  /**
+   * The named bodies as one STEP file (AP214, millimetres): their exact
+   * shapes as built, each named, written by OpenCASCADE's STEP writer. A
+   * body not built is left out and named in the message if none is left.
+   */
+  async exportStep(bodies: { id: string; name: string }[]): Promise<ExportOutcome> {
+    const parts = bodies.flatMap((b) => {
+      const entry = this.cache.get(b.id);
+      return entry ? [{ shape: entry.shape, name: b.name }] : [];
+    });
+    if (parts.length === 0) return { ok: false, message: 'Nothing is built to export yet.' };
+    try {
+      const blob = this.kernel.replicad.exportSTEP(parts, { unit: 'MM' });
+      return { ok: true, bytes: await blob.arrayBuffer(), bodies: parts.length };
+    } catch (e) {
+      return { ok: false, message: `OpenCASCADE could not write the STEP file. ${describeKernelError(e, this.kernel.oc).message}` };
     }
   }
 

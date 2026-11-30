@@ -11,6 +11,7 @@ import { StatusBar } from '@/features/cad/components/StatusBar';
 import { Toolbar } from '@/features/cad/components/Toolbar';
 import { ViewButtons } from '@/features/cad/components/ViewButtons';
 import { KernelProvider } from '@/features/cad/engine/KernelProvider';
+import { ExportDialog } from '@/features/cad/components/ExportDialog';
 import { ProjectsDialog, SaveProblem } from '@/features/cad/components/ProjectsDialog';
 import { CloudProvider, useCloud } from '@/features/cad/persistence/CloudProvider';
 import { CadStoreProvider, useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
@@ -58,7 +59,8 @@ function useShortcuts() {
       switch (e.key) {
         case 'Escape':
           // Closes the innermost thing first.
-          if (s.projectsOpen) s.setProjectsOpen(false);
+          if (s.exportOpen) s.setExportOpen(false);
+          else if (s.projectsOpen) s.setProjectsOpen(false);
           else if (s.licencesOpen) s.setLicencesOpen(false);
           else if (s.settingsOpen) s.setSettingsOpen(false);
           else if (s.draft) s.cancelDraft();
@@ -104,6 +106,7 @@ function WorkspaceLayout() {
   const settingsOpen = useCad((s) => s.settingsOpen);
   const licencesOpen = useCad((s) => s.licencesOpen);
   const projectsOpen = useCad((s) => s.projectsOpen);
+  const exportOpen = useCad((s) => s.exportOpen);
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-kr-neutral-50 text-ink">
@@ -129,6 +132,7 @@ function WorkspaceLayout() {
       <StatusBar />
       {licencesOpen && <LicencesDialog />}
       {projectsOpen && <ProjectsDialog />}
+      {exportOpen && <ExportDialog />}
     </div>
   );
 }

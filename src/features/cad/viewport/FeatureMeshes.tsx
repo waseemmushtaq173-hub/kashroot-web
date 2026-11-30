@@ -11,6 +11,7 @@ import type { MeshEntry } from '@/features/cad/engine/meshCache';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { ChamberContents } from '@/features/cad/viewport/ChamberContents';
 import { StoreContents } from '@/features/cad/viewport/StoreContents';
+import { NOT_EXPORTED } from '@/features/cad/exporters/glb';
 import { CLICK_TOLERANCE_PX, VIEWPORT_COLORS } from '@/features/cad/viewport/theme';
 
 function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
@@ -68,7 +69,7 @@ function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
  */
 function Ghost({ entry }: { entry: MeshEntry }) {
   return (
-    <group>
+    <group name={NOT_EXPORTED}>
       <mesh geometry={entry.geometry} dispose={null} renderOrder={2} raycast={() => null}>
         <meshBasicMaterial color={VIEWPORT_COLORS.datumHover} transparent opacity={0.22} depthWrite={false} />
       </mesh>
@@ -81,14 +82,14 @@ function Ghost({ entry }: { entry: MeshEntry }) {
 
 /** The model's bodies, drawn from the latest meshes the worker sent; inputs of operations are drawn only as a ghost when selected. */
 export function FeatureMeshes() {
-  const { meshes } = useKernel();
+  const { meshes, modelRef } = useKernel();
   useSyncExternalStore(meshes.subscribe, meshes.getVersion, meshes.getVersion);
   const features = useCad((s) => s.features);
   const selectedId = useCad((s) => (s.selection?.kind === 'feature' ? s.selection.id : null));
   const bodies = new Set(bodyIds(features));
   const ghost = selectedId && !bodies.has(selectedId) ? meshes.get(selectedId) : undefined;
   return (
-    <group>
+    <group ref={modelRef} name="kf-model">
       {features.map((feature) => {
         const entry = meshes.get(feature.id);
         return bodies.has(feature.id) && feature.visible && entry ? <Solid key={feature.id} feature={feature} entry={entry} /> : null;

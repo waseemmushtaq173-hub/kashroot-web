@@ -3,10 +3,11 @@
 import { ChevronDown, ChevronRight, Loader2, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { parseDocument } from '@/features/cad/documents/document';
 import { useCloud } from '@/features/cad/persistence/CloudProvider';
 import type { ProjectSummary, VersionSummary } from '@/features/cad/persistence/projects';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
-import { hasUnsavedChanges } from '@/features/cad/state/store';
+import { BLANK_CLOUD, hasUnsavedChanges } from '@/features/cad/state/store';
 
 const SIGN_IN_HREF = `/login?next=${encodeURIComponent('/studio/cad')}`;
 
@@ -53,6 +54,42 @@ function Versions({ project, onOpened }: { project: ProjectSummary; onOpened: ()
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Open a .kashforge.json file from this device: checked, upgraded if older, and opened as a new, unsaved project. */
+function OpenFromDevice({ replaceOk, onOpened }: { replaceOk: () => boolean; onOpened: () => void }) {
+  const api = useCadStoreApi();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="space-y-1 border-t border-forest-line pt-3">
+      <label className="inline-flex cursor-pointer items-center rounded-md border border-forest-line px-2.5 py-1 text-xs font-medium hover:bg-forest-soft">
+        Open a project file from this device…
+        <input
+          type="file"
+          accept=".json,application/json"
+          className="sr-only"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            if (file.size > 2 * 1024 * 1024) return setError('That file is larger than 2 MB, the most a KashForge project holds.');
+            const parsed = parseDocument(await file.text());
+            if (!parsed.ok) return setError(parsed.error);
+            if (!replaceOk()) return;
+            api.getState().loadDocument(parsed.doc);
+            // A file is not a project in the account: the next save makes a new one.
+            api.getState().setCloud({ ...BLANK_CLOUD });
+            onOpened();
+          }}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -194,6 +231,7 @@ export function ProjectsDialog() {
             ))}
           </ul>
         )}
+        <OpenFromDevice replaceOk={replaceOk} onOpened={close} />
       </div>
     </div>
   );

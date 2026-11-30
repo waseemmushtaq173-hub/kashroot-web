@@ -117,6 +117,9 @@ test.describe('coordinates, volumes and areas', () => {
     expect(formatVolume(480e9)).toBe('480 m³');
     expect(formatVolume(Math.PI * 500 ** 2 * 1000)).toBe('785.398 L');
     expect(formatVolume(1234)).toBe('1.234 cm³');
+    // A measured 1 m³ carries rounding noise just under 1e9 mm³: still 1 m³, not 1,000 L.
+    expect(formatVolume(1e9 * (1 - 1e-12))).toBe('1 m³');
+    expect(formatVolume(0.999e9)).toBe('999 L');
   });
 
   test('areas read in m² or cm²', () => {

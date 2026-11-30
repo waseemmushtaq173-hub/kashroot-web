@@ -9,20 +9,22 @@ import { expect, test } from '@playwright/test';
 
 import type { Feature } from '@/features/cad/documents/features';
 import { KernelClient, type KernelStatus, type WorkerLike } from '@/features/cad/engine/KernelClient';
-import type { BuildRequest, BuiltEvent, KernelEvent, KernelRequest, MeasureOutcome, MeasureRequest } from '@/features/cad/engine/protocol';
+import type { BuildRequest, BuiltEvent, ExportStepRequest, KernelEvent, KernelRequest, MeasureOutcome, MeasureRequest } from '@/features/cad/engine/protocol';
 
 class FakeWorker implements WorkerLike {
   onmessage: WorkerLike['onmessage'] = null;
   onerror: WorkerLike['onerror'] = null;
   sent: BuildRequest[] = [];
   measures: MeasureRequest[] = [];
+  exports: ExportStepRequest[] = [];
   /** Every message in the order it was posted. */
   order: string[] = [];
   terminated = false;
   postMessage(message: KernelRequest) {
     this.order.push(`${message.type} ${message.requestId}`);
     if (message.type === 'build') this.sent.push(message);
-    else this.measures.push(message);
+    else if (message.type === 'measure') this.measures.push(message);
+    else this.exports.push(message);
   }
   terminate() {
     this.terminated = true;
@@ -264,4 +266,26 @@ test('a measurement lost in a crash is asked again of the new worker, after it r
   clock.advance(30_000);
   expect(await hung).toBeNull();
   expect(await client.measure('a', 'b')).toBeNull();
+});
+
+test('a STEP export waits for the builds, and for a measurement asked first; the file comes back as bytes', async () => {
+  const { client, last } = setup();
+  client.start();
+  last().emit({ type: 'ready', loadMs: 1, wasmUrl: null });
+  client.build([feature('a')]);
+  const file = client.exportStep([{ id: 'a', name: 'Box 1' }]);
+  const distance = client.measure('a', 'b');
+  // A new worker's first (empty) build, then the box: both before anything else.
+  last().built(last().sent[0].requestId);
+  expect(last().order).toEqual(['build 1', 'build 2']);
+  last().built(last().sent[1].requestId);
+  // Then the measurement, then the export.
+  expect(last().order).toEqual(['build 1', 'build 2', 'measure 3']);
+  last().emit({ type: 'measured', requestId: 3, outcome: answer(last().measures[0], 1), ms: 1 });
+  expect(await distance).toMatchObject({ ok: true });
+  expect(last().order).toEqual(['build 1', 'build 2', 'measure 3', 'export-step 4']);
+  expect(last().exports[0].bodies).toEqual([{ id: 'a', name: 'Box 1' }]);
+  const bytes = new TextEncoder().encode('ISO-10303-21;').buffer as ArrayBuffer;
+  last().emit({ type: 'exported', requestId: 4, outcome: { ok: true, bytes, bodies: 1 }, ms: 5 });
+  expect(await file).toEqual({ ok: true, bytes, bodies: 1 });
 });

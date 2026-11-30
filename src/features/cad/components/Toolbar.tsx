@@ -186,6 +186,7 @@ export function Toolbar() {
     else if (id === 'new') s.newProject();
     else if (id === 'save') void cloud.save();
     else if (id === 'open') s.setProjectsOpen(true);
+    else if (id === 'export') s.setExportOpen(true);
     else if (id === 'fit') s.requestView({ kind: 'fit' });
     else if (id === 'grid') s.toggleGrid();
     else if (id === 'axes') s.toggleAxes();
