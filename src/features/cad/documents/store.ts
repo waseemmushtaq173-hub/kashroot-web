@@ -15,7 +15,7 @@
  * Pure: shared by the geometry worker and the page. Lengths in mm here,
  * metres in lib/coldStore; converted only in this file.
  */
-import { CHAMBER_DEFAULTS, CHAMBER_FIELDS, chamberProblem, panelVolumeMm3, type ChamberField, type ChamberParams } from '@/features/cad/documents/chamber';
+import { CHAMBER_DEFAULTS, CHAMBER_FIELDS, chamberProblem, panelVolumeMm3, type ChamberField, type ChamberParams, type Storage } from '@/features/cad/documents/chamber';
 import { arrangeStore, sideOrder, type Arrangement, type Building, type Outline, type Sides, type WallSide } from '@/lib/coldStore';
 
 export const STORE_SIDES = ['both', 'left', 'right', 'lbank'] as const satisfies readonly Sides[];
@@ -59,7 +59,7 @@ export const STORE_CHAMBER_FIELDS = CHAMBER_FIELDS.filter((f) => f.group !== 'po
 type StoreNumberKey = (typeof STORE_FIELDS)[number]['key'];
 type ChamberKeyNoPosition = (typeof STORE_CHAMBER_FIELDS)[number]['key'];
 
-export type StoreParams = Record<StoreNumberKey | ChamberKeyNoPosition | 'x' | 'y' | 'z', number> & { sides: StoreSides };
+export type StoreParams = Record<StoreNumberKey | ChamberKeyNoPosition | 'x' | 'y' | 'z', number> & { sides: StoreSides; storage: Storage };
 
 /** The example chamber's settings, without its position. */
 const chamberStart = Object.fromEntries(STORE_CHAMBER_FIELDS.map((f) => [f.key, CHAMBER_DEFAULTS[f.key]])) as Record<ChamberKeyNoPosition, number>;
@@ -70,6 +70,7 @@ const chamberStart = Object.fromEntries(STORE_CHAMBER_FIELDS.map((f) => [f.key, 
  */
 export const STORE_DEFAULTS: StoreParams = {
   ...chamberStart,
+  storage: CHAMBER_DEFAULTS.storage,
   bLength: 28_000,
   bWidth: 18_000,
   bHeight: 8000,
@@ -93,7 +94,7 @@ const mm = (n: number) => `${Math.round(n).toLocaleString('en-IN')} mm`;
 
 /** One chamber of the store, at its own origin, door wall facing −Y: the store turns and places it. */
 export function storeChamber(p: StoreParams): ChamberParams {
-  const out = {} as ChamberParams;
+  const out = { storage: p.storage } as ChamberParams;
   for (const f of CHAMBER_FIELDS) out[f.key] = f.group === 'position' ? 0 : p[f.key as ChamberKeyNoPosition];
   return out;
 }

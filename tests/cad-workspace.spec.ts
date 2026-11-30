@@ -413,6 +413,26 @@ test.describe('KashForge workspace', () => {
     expect(errors).toEqual([]);
   });
 
+  test('a chamber of apple cartons on racked places: labels, counts and racking follow the choice', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    await page.locator('[data-tool="chamber"]').click();
+    const form = page.getByRole('form', { name: 'New chamber' });
+    await expect(form.getByLabel('Place length')).toHaveCount(0); // bins are their own base
+    await form.getByLabel('Stored as').selectOption('cartons');
+    await expect(form.getByLabel('Carton length')).toHaveValue('500');
+    await expect(form.getByLabel('Place length')).toHaveValue('1,200');
+    const preview = form.getByRole('region', { name: 'Chamber figures' });
+    await expect(preview).toContainText('8 a layer \u00D7 17 layers');
+    await expect(preview).toContainText('32 places \u00D7 136');
+    await form.getByRole('button', { name: 'Create chamber' }).click();
+    const figures = page.getByRole('complementary', { name: 'Properties' }).getByRole('region', { name: 'Chamber figures' });
+    await expect(figures).toContainText('Measured by OpenCASCADE.', { timeout: 60_000 });
+    await expect(figures).toContainText('4,352');
+    expect(errors).toEqual([]);
+  });
+
   test('the licence notice names OpenCASCADE, its licence, its source and the kernel file', async ({ page }) => {
     await openStudio(page);
     await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });

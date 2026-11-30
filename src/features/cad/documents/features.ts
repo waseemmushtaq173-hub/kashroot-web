@@ -12,7 +12,7 @@
  */
 import { z } from 'zod';
 
-import { CHAMBER_DEFAULTS, CHAMBER_FIELDS, chamberField, chamberProblem, type ChamberKey, type ChamberParams } from '@/features/cad/documents/chamber';
+import { CHAMBER_DEFAULTS, CHAMBER_FIELDS, chamberField, chamberProblem, STORAGES, type ChamberKey, type ChamberParams } from '@/features/cad/documents/chamber';
 import { sketchProblem } from '@/features/cad/documents/sketch';
 import { STORE_DEFAULTS, STORE_FIELDS, STORE_SIDES, storeField, storeProblem, type StoreParams } from '@/features/cad/documents/store';
 import { formatMm, formatNumber, type LengthRules } from '@/features/cad/types/units';
@@ -100,14 +100,15 @@ export const ShellParamsSchema = z.strictObject({ target: ref, thickness, open: 
 export const FilletParamsSchema = z.strictObject({ target: ref, radius: size, edges: z.enum(EDGE_RULES) });
 export const ChamferParamsSchema = z.strictObject({ target: ref, distance: size, edges: z.enum(EDGE_RULES) });
 /** Built from the field table in documents/chamber.ts, so the form, the messages and the checks share one set of limits. */
-export const ChamberParamsSchema = z.strictObject(
-  Object.fromEntries(
+export const ChamberParamsSchema = z.strictObject({
+  ...(Object.fromEntries(
     CHAMBER_FIELDS.map((f) => {
       const n = z.number().min(f.min).max(f.max);
       return [f.key, f.kind === 'count' ? n.int() : n];
     }),
-  ) as Record<ChamberKey, z.ZodNumber>,
-);
+  ) as Record<ChamberKey, z.ZodNumber>),
+  storage: z.enum(STORAGES),
+});
 /** A cold store: its building and entrance, how many chambers and on which sides, and the chamber's own settings. */
 export const StoreParamsSchema = z.strictObject({
   ...(Object.fromEntries(
@@ -115,8 +116,9 @@ export const StoreParamsSchema = z.strictObject({
       const n = z.number().min(f.min).max(f.max);
       return [f.key, f.kind === 'count' ? n.int() : n];
     }),
-  ) as Record<Exclude<keyof StoreParams, 'sides'>, z.ZodNumber>),
+  ) as Record<Exclude<keyof StoreParams, 'sides' | 'storage'>, z.ZodNumber>),
   sides: z.enum(STORE_SIDES),
+  storage: z.enum(STORAGES),
 });
 export const TransformParamsSchema = z.strictObject({ target: ref, dx: position, dy: position, dz: position, rotateZ: angle });
 
@@ -379,7 +381,7 @@ export function validateParams(type: FeatureType, params: Record<string, unknown
   }
   if (key === 'points') return { ok: false, error: `A polygon needs ${MIN_POLYGON_CORNERS} to ${MAX_POLYGON_CORNERS} corners, each within ${formatMm(POSITION_LIMITS.maxMm)} of the origin.` };
   if (key === 'target') return { ok: false, error: type === 'extrude' || type === 'revolve' ? 'Pick the sketch to use.' : 'Pick the solid to work on.' };
-  if (['op', 'open', 'plane', 'profile', 'direction', 'axis', 'edges', 'sides'].includes(key)) return { ok: false, error: 'Choose one of the listed options.' };
+  if (['op', 'open', 'plane', 'profile', 'direction', 'axis', 'edges', 'sides', 'storage'].includes(key)) return { ok: false, error: 'Choose one of the listed options.' };
   return { ok: false, error: `These ${FEATURE_INFO[type].label.toLowerCase()} settings are not valid.` };
 }
 

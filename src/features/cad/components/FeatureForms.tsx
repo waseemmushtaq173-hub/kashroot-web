@@ -422,13 +422,13 @@ export function DraftForm() {
       {type === 'chamber' && (
         <>
           <ChamberFigures params={params as unknown as ChamberParams} />
-          <ChamberFields idPrefix="cad-draft" params={params as unknown as ChamberParams} onChange={set} onValidityChange={markValidity} />
+          <ChamberFields idPrefix="cad-draft" params={params as unknown as ChamberParams} onChange={set} onChoice={set} onValidityChange={markValidity} />
         </>
       )}
       {type === 'store' && (
         <>
           <StoreFigures params={params as unknown as StoreParams} />
-          <StoreFields idPrefix="cad-draft" params={params as unknown as StoreParams} onChange={set} onSides={(sides) => set('sides', sides)} onValidityChange={markValidity} />
+          <StoreFields idPrefix="cad-draft" params={params as unknown as StoreParams} onChange={set} onChoice={set} onValidityChange={markValidity} />
         </>
       )}
       {(type === 'extrude' || type === 'revolve') && (
@@ -649,13 +649,13 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
       {feature.type === 'chamber' && (
         <>
           <SeeThroughToggle />
-          <ChamberFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} />
+          <ChamberFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} onChoice={update} />
         </>
       )}
       {feature.type === 'store' && (
         <>
           <SeeThroughToggle />
-          <StoreFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} onSides={(sides) => update('sides', sides)} />
+          <StoreFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} onChoice={update} />
         </>
       )}
       {feature.type === 'extrude' && <DirectionPicker id={`cad-${feature.id}-direction`} plane={inputPlane} value={feature.params.direction} onChange={(d) => update('direction', d)} />}

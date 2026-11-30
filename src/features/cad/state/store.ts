@@ -34,6 +34,7 @@ import {
   type SketchParams,
   type SketchProfile,
 } from '@/features/cad/documents/features';
+import { switchStorage, type ChamberParams, type Storage } from '@/features/cad/documents/chamber';
 import { convertProfile } from '@/features/cad/documents/sketch';
 import { bodyIds, bodyKind, consumersOf, downstreamOf, shownBodyIds, validateGraph } from '@/features/cad/documents/graph';
 import type { KernelStatus } from '@/features/cad/engine/KernelClient';
@@ -374,6 +375,11 @@ export function createCadStore(options: CadStoreOptions = {}) {
         // A sketch takes only the settings of its current outline kind: a circle has no width.
         const known = key in draft.params || (draft.type !== 'sketch' && key in FEATURE_INFO[draft.type].defaults);
         if (!known) return;
+        if ((draft.type === 'chamber' || draft.type === 'store') && key === 'storage') {
+          // Another kind of storage: its example unit sizes come with it; the room, door and spacing stay.
+          set({ draft: { ...draft, params: switchStorage(draft.params as unknown as ChamberParams, value as Storage) as unknown as ParamRecord } });
+          return;
+        }
         if (draft.type === 'sketch' && key === 'profile') {
           // Another kind of outline: keep the plane, and the size and place as closely as possible.
           const params = convertProfile(draft.params as SketchParams, value as SketchProfile) as unknown as ParamRecord;
@@ -423,7 +429,9 @@ export function createCadStore(options: CadStoreOptions = {}) {
         const next0 =
           feature.type === 'sketch' && key === 'profile'
             ? (convertProfile(feature.params, value as SketchProfile) as unknown as ParamRecord)
-            : { ...(feature.params as ParamRecord), [key]: value };
+            : (feature.type === 'chamber' || feature.type === 'store') && key === 'storage'
+              ? (switchStorage(feature.params as ChamberParams, value as Storage) as unknown as ParamRecord)
+              : { ...(feature.params as ParamRecord), [key]: value };
         const checked = validateParams(feature.type, next0);
         if (!checked.ok) return checked;
         const parsed = FeatureSchema.safeParse({ ...feature, params: checked.params });

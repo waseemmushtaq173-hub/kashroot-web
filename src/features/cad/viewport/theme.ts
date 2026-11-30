@@ -25,6 +25,9 @@ export const VIEWPORT_COLORS = {
   binEdge: '#6E5235',
   aisle: '#E6D58A',
   cooler: '#93A7BE',
+  /** Cardboard apple cartons, and racking in the booking site's forest-green powder coat. */
+  carton: '#D8BD8F',
+  rack: '#2F6B4F',
 } as const;
 
 /** Name of the group "Fit view" frames. Everything that belongs to the model goes inside it. */
