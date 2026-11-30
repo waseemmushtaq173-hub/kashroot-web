@@ -44,6 +44,8 @@ export interface ToolTheme {
 export interface Tool {
   id: ToolId;
   title: string;
+  /** The name on the small phone tile: two short lines at most, so the three tiles line up. */
+  shortTitle: string;
   eyebrow: string;
   description: string;
   /** Route of the tool in this app. */
@@ -77,6 +79,7 @@ export const TOOLS: Record<ToolId, Tool> = {
   escrow: {
     id: 'escrow',
     title: 'Pay After Delivery',
+    shortTitle: 'Pay After Delivery',
     eyebrow: 'Escrow payment',
     description:
       'Order now and pay the seller directly by UPI only after the goods reach you and you have checked them — no advance-payment risk.',
@@ -87,6 +90,7 @@ export const TOOLS: Record<ToolId, Tool> = {
   mandi: {
     id: 'mandi',
     title: 'Live Mandi Rates',
+    shortTitle: 'Live Mandi Rates',
     eyebrow: 'Updated through the day',
     description:
       'Today’s rates from the mandis near you — so you know the price before you load the truck.',
@@ -97,6 +101,7 @@ export const TOOLS: Record<ToolId, Tool> = {
   priceComparison: {
     id: 'priceComparison',
     title: 'Price Comparison Engine',
+    shortTitle: 'Price Comparison',
     eyebrow: 'Buyers compare, sellers list',
     description:
       'Compare verified offers across growers and traders side by side, or list your own products to reach buyers across India.',

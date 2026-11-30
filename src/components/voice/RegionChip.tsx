@@ -30,12 +30,12 @@ export function RegionChip({ district, className = '' }: { district?: string | n
         type="button"
         onClick={() => void locate()}
         disabled={locating}
-        className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 text-[13px] font-semibold text-slate-800 ring-1 ring-slate-900/10 transition hover:bg-forest-soft disabled:cursor-wait disabled:opacity-60 max-sm:min-w-0 max-sm:flex-1 max-sm:justify-center sm:text-sm"
+        className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 text-[13px] font-semibold text-slate-800 ring-1 ring-slate-900/10 transition hover:bg-forest-soft disabled:cursor-wait disabled:opacity-60 whitespace-nowrap max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[8.5rem] max-sm:justify-center sm:text-sm"
       >
         {locating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LocateFixed className="h-4 w-4" aria-hidden />}
         {locating ? 'Finding…' : 'Use my location'}
       </button>
-      <label className="inline-flex items-center max-sm:min-w-0 max-sm:flex-1">
+      <label className="inline-flex items-center max-sm:min-w-0 max-sm:flex-1 max-sm:basis-[8.5rem]">
         <span className="sr-only">Your state</span>
         <select value={region?.state ?? ''} onChange={(e) => choose(e.target.value)} className="min-h-11 max-w-[14rem] cursor-pointer rounded-xl border-0 bg-white px-3 py-2 text-sm text-slate-800 max-sm:w-full ring-1 ring-inset ring-slate-900/10 focus:ring-2 focus:ring-forest">
           <option value="">Choose state</option>

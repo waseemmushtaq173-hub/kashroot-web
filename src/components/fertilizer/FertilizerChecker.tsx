@@ -294,7 +294,7 @@ export function FertilizerChecker({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={compact ? '' : 'rounded-[2rem] bg-white/80 p-6 shadow-[0_24px_60px_rgba(15,23,42,0.12)] ring-1 ring-white/70 backdrop-blur-xl sm:p-8'}>
-      <div role="group" aria-label="Check type" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-900/5 p-1 sm:inline-flex sm:flex-wrap">
+      <div role="group" aria-label="Check type" className="grid auto-rows-fr grid-cols-2 gap-1 rounded-xl bg-slate-900/5 p-1 sm:inline-flex sm:flex-wrap">
         {([
           ['photo', 'Photo of the label', Camera],
           ['qr', 'Scan QR code', QrCode],
@@ -307,10 +307,12 @@ export function FertilizerChecker({ compact = false }: { compact?: boolean }) {
             type="button"
             aria-pressed={mode === id}
             onClick={() => open(id)}
-            // A phone: two across (the fifth takes the whole row), each label may wrap to two lines; from 640 px one row of pills.
-            className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-center text-[13px] leading-tight font-semibold transition sm:justify-start sm:px-3 sm:text-sm ${i === 4 ? 'col-span-2 sm:col-span-1' : ''} ${mode === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+            // A phone: two across (the fifth takes the whole row), all the same height, icon then label from the left edge, so a label
+            // that wraps to two lines does not make its button a different shape; from 640 px one row of pills.
+            className={`flex min-h-12 cursor-pointer items-center justify-start gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] leading-tight font-semibold transition sm:inline-flex sm:min-h-11 sm:gap-1.5 sm:text-sm ${i === 4 ? 'col-span-2 sm:col-span-1' : ''} ${mode === id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
           >
-            <Icon className="h-4 w-4" aria-hidden /> {label}
+            <Icon className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="min-w-0">{label}</span>
           </button>
         ))}
       </div>
