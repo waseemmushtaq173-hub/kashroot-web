@@ -13,6 +13,7 @@ import type { OpenCascadeInstance } from 'replicad-opencascadejs';
 
 import { EDGE_RULE_WORDS, type BooleanParams, type EdgeRule, type ExtrudeParams, type Feature, type OpenSide, type RevolveParams, type ShellParams, type SketchParams, type TransformParams } from '@/features/cad/documents/features';
 import { chamberBoxes, type ChamberParams } from '@/features/cad/documents/chamber';
+import { arrangeChambers, storeBoxes, storeChamber, type StoreParams } from '@/features/cad/documents/store';
 import { PLANE_AXES, planeOrigin, polygonCorners, revolveProblem } from '@/features/cad/documents/sketch';
 import { OperationError } from '@/features/cad/engine/errors';
 import type { Bounds, MeshPayload } from '@/features/cad/engine/protocol';
@@ -69,6 +70,41 @@ export function makeFeatureShape(kernel: Kernel, feature: Feature, inputs: Input
       return transformShape(inputs.solid(feature.params.target), feature.params);
     case 'chamber':
       return chamberShape(kernel, feature.params);
+    case 'store':
+      return storeShape(kernel, feature.params);
+  }
+}
+
+/**
+ * A cold store as one shape: the building's walls and roof (open to the
+ * ground, with the main door cut through the front wall), and every
+ * chamber's panels, turned so its door faces the passage and moved to where
+ * lib/coldStore's arrangement stands it. A compound: the parts stay
+ * separate solids, and its volume is the sum of their panels.
+ */
+export function storeShape(kernel: Kernel, p: StoreParams): Shape3D {
+  const r = kernel.replicad;
+  const { outer, inner, door } = storeBoxes(p);
+  const parts: Shape3D[] = [];
+  const shell = r.makeBox(outer.min, outer.max);
+  const room = r.makeBox(inner.min, inner.max);
+  const opening = r.makeBox(door.min, door.max);
+  let walls: Shape3D | null = null;
+  try {
+    walls = shell.cut(room);
+    parts.push(walls.cut(opening));
+    const local = storeChamber(p);
+    for (const pl of arrangeChambers(p).placements) {
+      // translate and rotate free the shape they are called on, so each step takes the last one's result.
+      let c = chamberShape(kernel, local);
+      if (pl.turn !== 0) c = c.rotate(pl.turn, [0, 0, 0], [0, 0, 1]);
+      parts.push(c.translate(pl.offset[0], pl.offset[1], pl.offset[2]));
+    }
+    const store = r.makeCompound(parts);
+    if (!r.isShape3D(store)) throw new OperationError('OpenCASCADE could not join the building and its chambers.');
+    return store;
+  } finally {
+    for (const s of [shell, room, opening, walls, ...parts]) s?.delete();
   }
 }
 

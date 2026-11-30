@@ -46,7 +46,7 @@ test.describe('KashForge workspace', () => {
     await expect(page).toHaveTitle(/KashForge/);
     await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible();
 
-    for (const id of ['new', 'select', 'sketch', 'box', 'cylinder', 'chamber', 'fit', 'grid', 'axes', 'settings']) {
+    for (const id of ['new', 'select', 'sketch', 'box', 'cylinder', 'chamber', 'store', 'fit', 'grid', 'axes', 'settings']) {
       await expect(page.locator(`[data-tool="${id}"]`), id).toBeEnabled();
     }
     // Built, but waiting for something to work on: disabled with the reason as the tooltip.
@@ -376,6 +376,40 @@ test.describe('KashForge workspace', () => {
     await doorWidth.fill('6 m');
     await doorWidth.press('Enter');
     await expect(properties.getByRole('alert')).toContainText('The door does not fit in the front wall');
+    expect(errors).toEqual([]);
+  });
+
+  test('designs a cold store: the building, chambers along the passage by the booking site\u2019s rules, and its figures', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    const properties = page.getByRole('complementary', { name: 'Properties' });
+
+    await page.locator('[data-tool="store"]').click();
+    const form = page.getByRole('form', { name: 'New cold store' });
+    const preview = form.getByRole('region', { name: 'Store figures' });
+    await expect(preview).toContainText('504 m\u00B2');
+    await expect(preview).toContainText('4 chambers \u00D7 192');
+    await form.getByRole('button', { name: 'Create cold store' }).click();
+
+    // Built: the building and four chambers, every panel measured by OpenCASCADE.
+    const figures = properties.getByRole('region', { name: 'Store figures' });
+    await expect(figures).toContainText('Measured by OpenCASCADE.', { timeout: 60_000 });
+    await expect(figures).toContainText(`${Number((186.3735 + 4 * 43.528).toFixed(3))} m\u00B3`);
+
+    // Six chambers do not all fit in an 18 m deep building: the two that do not are named.
+    const count = properties.getByLabel('How many chambers');
+    await count.fill('6');
+    await count.press('Enter');
+    await expect(figures).toContainText('4 of 6');
+    await expect(figures.getByRole('alert').first()).toContainText('Chamber 5 does not fit on the left of the passage');
+
+    // A deeper building makes room for them.
+    const depth = properties.getByLabel('Width, front to back');
+    await depth.fill('26 m');
+    await depth.press('Enter');
+    await expect(figures).toContainText('6 chambers \u00D7 192', { timeout: 30_000 });
+    await expect(figures.getByRole('alert')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

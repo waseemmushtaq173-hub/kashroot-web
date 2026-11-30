@@ -3,9 +3,10 @@
 import { AlertTriangle, Loader2, Plus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
-import { ChamberFields, ChamberFigures, SeeThroughToggle } from '@/features/cad/components/ChamberPanel';
+import { ChamberFields, ChamberFigures, SeeThroughToggle, StoreFields, StoreFigures } from '@/features/cad/components/ChamberPanel';
 import { AngleInput, LengthInput } from '@/features/cad/components/LengthInput';
 import type { ChamberParams } from '@/features/cad/documents/chamber';
+import type { StoreParams } from '@/features/cad/documents/store';
 import {
   ANGLE_LIMITS,
   CORNER_LIMITS,
@@ -71,8 +72,9 @@ const FIELD_GROUPS: Record<FeatureType, { kind: ParamField['kind']; legend: stri
   shell: [{ kind: 'thickness', legend: null }],
   fillet: [{ kind: 'size', legend: null }],
   chamfer: [{ kind: 'size', legend: null }],
-  // Chambers have their own form (ChamberFields).
+  // Chambers and cold stores have their own forms (ChamberPanel.tsx).
   chamber: [],
+  store: [],
   transform: [
     { kind: 'position', legend: 'Move by' },
     { kind: 'angle', legend: 'Turn' },
@@ -373,7 +375,7 @@ function usePlaneOf(sketchId: string): SketchPlane {
 }
 
 function submitLabel(type: FeatureType, params: ParamRecord): string {
-  if (type === 'box' || type === 'cylinder' || type === 'sketch' || type === 'chamber') return `Create ${FEATURE_INFO[type].label.toLowerCase()}`;
+  if (type === 'box' || type === 'cylinder' || type === 'sketch' || type === 'chamber' || type === 'store') return `Create ${FEATURE_INFO[type].label.toLowerCase()}`;
   return `Apply ${featureLabel({ type, params }).toLowerCase()}`;
 }
 
@@ -421,6 +423,12 @@ export function DraftForm() {
         <>
           <ChamberFigures params={params as unknown as ChamberParams} />
           <ChamberFields idPrefix="cad-draft" params={params as unknown as ChamberParams} onChange={set} onValidityChange={markValidity} />
+        </>
+      )}
+      {type === 'store' && (
+        <>
+          <StoreFigures params={params as unknown as StoreParams} />
+          <StoreFields idPrefix="cad-draft" params={params as unknown as StoreParams} onChange={set} onSides={(sides) => set('sides', sides)} onValidityChange={markValidity} />
         </>
       )}
       {(type === 'extrude' || type === 'revolve') && (
@@ -598,7 +606,7 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
       <div>
         <h3 className="text-base font-semibold text-ink">{feature.name}</h3>
         <p className="text-xs text-ink-soft">
-          {feature.type === 'sketch' ? `${label} · ${sketchKind(feature.params)}` : feature.type === 'chamber' ? `${label} · cold-store room` : `${label} · solid`}
+          {feature.type === 'sketch' ? `${label} · ${sketchKind(feature.params)}` : feature.type === 'chamber' ? `${label} · cold-store room` : feature.type === 'store' ? `${label} · building with ${feature.params.count} chamber${feature.params.count === 1 ? '' : 's'}` : `${label} · solid`}
           {consumer ? ` · part of ${consumer.name}` : ''}
         </p>
       </div>
@@ -606,6 +614,8 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
       {feature.type === 'chamber' ? (
         // OpenCASCADE's panel volume only when it is for these values, not a rebuild still running.
         <ChamberFigures params={feature.params} panelVolumeMm3={status?.state === 'ok' ? status.volumeMm3 : undefined} />
+      ) : feature.type === 'store' ? (
+        <StoreFigures params={feature.params} panelVolumeMm3={status?.state === 'ok' ? status.volumeMm3 : undefined} />
       ) : (
         shown && <Measurements status={shown} isSketch={feature.type === 'sketch'} />
       )}
@@ -640,6 +650,12 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
         <>
           <SeeThroughToggle />
           <ChamberFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} />
+        </>
+      )}
+      {feature.type === 'store' && (
+        <>
+          <SeeThroughToggle />
+          <StoreFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} onSides={(sides) => update('sides', sides)} />
         </>
       )}
       {feature.type === 'extrude' && <DirectionPicker id={`cad-${feature.id}-direction`} plane={inputPlane} value={feature.params.direction} onChange={(d) => update('direction', d)} />}

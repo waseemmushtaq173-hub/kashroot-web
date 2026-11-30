@@ -10,11 +10,12 @@ import { useKernel } from '@/features/cad/engine/KernelProvider';
 import type { MeshEntry } from '@/features/cad/engine/meshCache';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { ChamberContents } from '@/features/cad/viewport/ChamberContents';
+import { StoreContents } from '@/features/cad/viewport/StoreContents';
 import { CLICK_TOLERANCE_PX, VIEWPORT_COLORS } from '@/features/cad/viewport/theme';
 
 function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
   const isSketch = feature.type === 'sketch';
-  const isChamber = feature.type === 'chamber';
+  const isChamber = feature.type === 'chamber' || feature.type === 'store';
   const api = useCadStoreApi();
   const seeThrough = useCad((s) => s.seeThrough) && isChamber;
   const selected = useCad((s) => s.selection?.kind === 'feature' && s.selection.id === feature.id);
@@ -55,6 +56,7 @@ function Solid({ feature, entry }: { feature: Feature; entry: MeshEntry }) {
         <lineBasicMaterial color={selected ? VIEWPORT_COLORS.edgeSelected : isSketch ? VIEWPORT_COLORS.sketchEdge : VIEWPORT_COLORS.edge} />
       </lineSegments>
       {feature.type === 'chamber' && <ChamberContents params={feature.params} />}
+      {feature.type === 'store' && <StoreContents params={feature.params} />}
     </group>
   );
 }

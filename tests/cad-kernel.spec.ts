@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
 
 import { CHAMBER_DEFAULTS, panelVolumeMm3 } from '@/features/cad/documents/chamber';
+import { STORE_DEFAULTS, storeVolumeMm3, type StoreParams } from '@/features/cad/documents/store';
 import type { Feature } from '@/features/cad/documents/features';
 import type { Shape3D } from 'replicad';
 import { Evaluator } from '@/features/cad/engine/evaluator';
@@ -564,6 +565,31 @@ test.describe('cold-store chambers on real OpenCASCADE geometry', () => {
     const m = evaluator.measure('c', 'b');
     if (m.ok) expect(m.distanceMm).toBeCloseTo(1500, 9);
     expect(m).toMatchObject({ ok: true, contact: 'apart' });
+    evaluator.dispose();
+  });
+});
+
+test.describe('cold stores on real OpenCASCADE geometry', () => {
+  const store = (id: string, over: Record<string, number | string> = {}): Feature => ({ id, name: id, visible: true, type: 'store', params: { ...STORE_DEFAULTS, ...over } as StoreParams });
+
+  test('the building and its four chambers are one valid shape, with every panel counted', () => {
+    const evaluator = new Evaluator(kernel);
+    const [r] = evaluator.build([store('s')]).results;
+    const built = ok(r);
+    // Building: 28.3 × 18.3 × 8.15 − 28 × 18 × 8 − 3.6 × 4.5 × 0.15; chambers: 4 × 43.528.
+    expect(Math.abs(built.volumeMm3 / storeVolumeMm3(STORE_DEFAULTS) - 1)).toBeLessThan(1e-9);
+    expect(built.volumeMm3 / 1e9).toBeCloseTo(186.3735 + 4 * 43.528, 6);
+    expect(built.bounds).toEqual({ min: [0, 0, 0], max: [28_300, 18_300, 8150] });
+    evaluator.dispose();
+  });
+
+  test('a chamber in the store is the chamber turned to face the passage: measured from the outside', () => {
+    const evaluator = new Evaluator(kernel);
+    // Two chambers, one each side: a box in the passage, 1.8 m in from either chamber's door wall.
+    const passageMid = 150 + 12_200 + 1800;
+    evaluator.build([store('s', { count: 2 }), box('b', 10, 10, 10, passageMid - 5, 5000, 100)]);
+    const m = evaluator.measure('s', 'b');
+    if (m.ok) expect(m.distanceMm).toBeCloseTo(1800 - 5, 6);
     evaluator.dispose();
   });
 });

@@ -368,3 +368,19 @@ test('a chamber is placed past the model, framed when built, and never offered t
   });
   expect(store.getState().updateFeatureParam(id, 'length', 14_000)).toEqual({ ok: true, id });
 });
+
+test('a cold store is placed past the model, its sides are a choice, and operations never take it', () => {
+  const store = createCadStore();
+  store.getState().startDraft('store');
+  store.getState().setDraftParam('sides', 'left');
+  store.getState().setDraftParam('count', 2);
+  const r = store.getState().commitDraft();
+  expect(r.ok).toBe(true);
+  expect(names(store)).toEqual(['Cold store 1']);
+  const id = r.ok ? r.id : '';
+  expect(store.getState().features[0].params).toMatchObject({ sides: 'left', count: 2 });
+  expect(store.getState().updateFeatureParam(id, 'sides', 'middle')).toEqual({ ok: false, error: 'Choose one of the listed options.' });
+  expect(store.getState().updateFeatureParam(id, 'sides', 'lbank')).toEqual({ ok: true, id });
+  store.getState().startDraft('shell', { target: id });
+  expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'Shell 1 cannot take Cold store 1: a chamber or cold store is changed only in its own panel.' });
+});
