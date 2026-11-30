@@ -15,6 +15,7 @@
  * appear only from the kg per bin the designer enters.
  */
 import { chamberBoxes, coolerBoxes, panelVolumeMm3, type ChamberParams } from '@/features/cad/documents/chamber';
+import { buildingVolumeMm3, storeChamber, storeVolumeMm3, type StoreArrangement, type StoreParams } from '@/features/cad/documents/store';
 import { formatArea, formatNumber, formatVolume } from '@/features/cad/types/units';
 import { layersText, planOf, type ChamberPlan, type ChamberSize } from '@/lib/coldLayout';
 
@@ -142,3 +143,45 @@ export function chamberFigures(p: ChamberParams, layout: ChamberLayout, panelVol
   });
   return figures;
 }
+
+/**
+ * A cold store's figures, each with how it is worked out. Every chamber is
+ * alike, so one chamber's layout counts for each; chambers that do not fit
+ * are left out of the totals and named.
+ */
+export function storeFigures(p: StoreParams, arrangement: StoreArrangement, panelVolume?: number): Figure[] {
+  const one = chamberLayout(storeChamber(p));
+  const standing = arrangement.placements.filter((pl) => pl.fits).length;
+  const buildingArea = p.bLength * p.bWidth;
+  const chamberArea = p.length * p.width;
+  const figures: Figure[] = [
+    { label: 'Building floor inside', value: formatArea(buildingArea), formula: `${metres(p.bLength)} × ${metres(p.bWidth)}` },
+    {
+      label: 'Chambers',
+      value: standing === p.count ? formatNumber(p.count) : `${standing} of ${p.count}`,
+      formula: `${STORE_SIDE_WORDS[p.sides]}${standing === p.count ? '' : `; ${p.count - standing} do not fit`}`,
+    },
+    { label: 'Chamber floor inside', value: formatArea(standing * chamberArea), formula: `${standing} × ${metres(p.length)} × ${metres(p.width)}, ${formatNumber((100 * standing * chamberArea) / buildingArea, 1)}% of the building` },
+  ];
+  if (one.problems.length === 0) {
+    figures.push({ label: 'Bins', value: formatNumber(standing * one.bins), formula: `${standing} chambers × ${formatNumber(one.bins)} (${formatNumber(one.stacks.length)} stacks × ${one.binsPerStack})` });
+    figures.push(
+      p.kgPerBin > 0
+        ? { label: 'Weight stored', value: `${formatNumber((standing * one.bins * p.kgPerBin) / 1000, 1)} t`, formula: `${formatNumber(standing * one.bins)} bins × ${formatNumber(p.kgPerBin)} kg` }
+        : { label: 'Weight stored', value: '—', formula: 'Enter the kg in one bin to see tonnes.' },
+    );
+  }
+  figures.push({
+    label: 'Panels',
+    value: formatVolume(panelVolume ?? storeVolumeMm3(p)),
+    formula: `Building ${formatVolume(buildingVolumeMm3(p))} + ${p.count} chambers × ${formatVolume(panelVolumeMm3(storeChamber(p)))}${panelVolume === undefined ? '' : '. Measured by OpenCASCADE.'}`,
+  });
+  return figures;
+}
+
+const STORE_SIDE_WORDS: Record<StoreParams['sides'], string> = {
+  both: 'On both sides of the passage',
+  left: 'On the left of the passage',
+  right: 'On the right of the passage',
+  lbank: 'Four on the left, the rest along the far wall',
+};

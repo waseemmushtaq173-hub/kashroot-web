@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, ArrowUpFromLine, Box, ChevronDown, ChevronRight, Cylinder, Eye, EyeOff, Loader2, Move3d, Octagon, Warehouse, PackageOpen, PenLine, RotateCw, Square, SquareRoundCorner, SquaresIntersect, SquaresSubtract, SquaresUnite } from 'lucide-react';
+import { AlertTriangle, ArrowUpFromLine, Box, ChevronDown, ChevronRight, Cylinder, Eye, EyeOff, Loader2, Move3d, Octagon, Warehouse, Building2, PackageOpen, PenLine, RotateCw, Square, SquareRoundCorner, SquaresIntersect, SquaresSubtract, SquaresUnite } from 'lucide-react';
 import { useState } from 'react';
 
 import { PanelHeader } from '@/features/cad/components/PanelHeader';
@@ -42,6 +42,8 @@ function FeatureIcon({ feature, className }: { feature: Feature; className: stri
       return <Move3d className={className} aria-hidden />;
     case 'chamber':
       return <Warehouse className={className} aria-hidden />;
+    case 'store':
+      return <Building2 className={className} aria-hidden />;
     case 'boolean':
       if (feature.params.op === 'union') return <SquaresUnite className={className} aria-hidden />;
       if (feature.params.op === 'cut') return <SquaresSubtract className={className} aria-hidden />;

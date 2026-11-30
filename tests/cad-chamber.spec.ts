@@ -131,5 +131,5 @@ test('operations never take a chamber', () => {
   const room: Feature = { id: 'c', name: 'Chamber 1', visible: true, type: 'chamber', params: chamber() };
   const box: Feature = { id: 'b', name: 'Box 1', visible: true, type: 'box', params: { length: 1, width: 1, height: 1, x: 0, y: 0, z: 0 } };
   const cut: Feature = { id: 'k', name: 'Cut 1', visible: true, type: 'boolean', params: { op: 'cut', target: 'c', tools: ['b'] } };
-  expect(validateGraph([room, box, cut])).toEqual({ ok: false, error: 'Cut 1 cannot take Chamber 1: a chamber is changed only in its own panel.' });
+  expect(validateGraph([room, box, cut])).toEqual({ ok: false, error: 'Cut 1 cannot take Chamber 1: a chamber or cold store is changed only in its own panel.' });
 });

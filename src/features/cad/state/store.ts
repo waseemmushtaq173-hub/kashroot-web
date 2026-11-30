@@ -353,7 +353,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
         const s = get();
         const info = FEATURE_INFO[type];
         let params: ParamRecord = { ...info.defaults };
-        if (type === 'box' || type === 'cylinder' || type === 'chamber') {
+        if (type === 'box' || type === 'cylinder' || type === 'chamber' || type === 'store') {
           const bodies = new Set(bodyIds(s.features));
           params.x = placementX(s.featureStatus, type === 'cylinder' ? Number(info.defaults.radius) : 0, bodies);
         } else if (type === 'sketch') {
@@ -411,7 +411,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
           draft: null,
           activeTool: 'select',
           selection: { kind: 'feature', id: feature.id },
-          fitPending: feature.type === 'box' || feature.type === 'cylinder' || feature.type === 'chamber',
+          fitPending: feature.type === 'box' || feature.type === 'cylinder' || feature.type === 'chamber' || feature.type === 'store',
         });
         return { ok: true, id: feature.id };
       },

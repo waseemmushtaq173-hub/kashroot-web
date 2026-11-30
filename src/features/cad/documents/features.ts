@@ -14,9 +14,10 @@ import { z } from 'zod';
 
 import { CHAMBER_DEFAULTS, CHAMBER_FIELDS, chamberField, chamberProblem, type ChamberKey, type ChamberParams } from '@/features/cad/documents/chamber';
 import { sketchProblem } from '@/features/cad/documents/sketch';
+import { STORE_DEFAULTS, STORE_FIELDS, STORE_SIDES, storeField, storeProblem, type StoreParams } from '@/features/cad/documents/store';
 import { formatMm, formatNumber, type LengthRules } from '@/features/cad/types/units';
 
-export const FEATURE_TYPES = ['box', 'cylinder', 'sketch', 'extrude', 'revolve', 'boolean', 'shell', 'fillet', 'chamfer', 'transform', 'chamber'] as const;
+export const FEATURE_TYPES = ['box', 'cylinder', 'sketch', 'extrude', 'revolve', 'boolean', 'shell', 'fillet', 'chamfer', 'transform', 'chamber', 'store'] as const;
 export type FeatureType = (typeof FEATURE_TYPES)[number];
 export type PrimitiveType = 'box' | 'cylinder';
 
@@ -107,6 +108,16 @@ export const ChamberParamsSchema = z.strictObject(
     }),
   ) as Record<ChamberKey, z.ZodNumber>,
 );
+/** A cold store: its building and entrance, how many chambers and on which sides, and the chamber's own settings. */
+export const StoreParamsSchema = z.strictObject({
+  ...(Object.fromEntries(
+    [...STORE_FIELDS, ...CHAMBER_FIELDS].map((f) => {
+      const n = z.number().min(f.min).max(f.max);
+      return [f.key, f.kind === 'count' ? n.int() : n];
+    }),
+  ) as Record<Exclude<keyof StoreParams, 'sides'>, z.ZodNumber>),
+  sides: z.enum(STORE_SIDES),
+});
 export const TransformParamsSchema = z.strictObject({ target: ref, dx: position, dy: position, dz: position, rotateZ: angle });
 
 export const PARAMS_SCHEMAS = {
@@ -121,6 +132,7 @@ export const PARAMS_SCHEMAS = {
   chamfer: ChamferParamsSchema,
   transform: TransformParamsSchema,
   chamber: ChamberParamsSchema,
+  store: StoreParamsSchema,
 } as const;
 
 export type BoxParams = z.infer<typeof BoxParamsSchema>;
@@ -133,7 +145,7 @@ export type ShellParams = z.infer<typeof ShellParamsSchema>;
 export type FilletParams = z.infer<typeof FilletParamsSchema>;
 export type ChamferParams = z.infer<typeof ChamferParamsSchema>;
 export type TransformParams = z.infer<typeof TransformParamsSchema>;
-export type { ChamberParams };
+export type { ChamberParams, StoreParams };
 
 const common = {
   id: z.string().min(1).max(64),
@@ -155,6 +167,7 @@ export const FeatureSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...common, type: z.literal('chamfer'), params: ChamferParamsSchema }),
   z.strictObject({ ...common, type: z.literal('transform'), params: TransformParamsSchema }),
   z.strictObject({ ...common, type: z.literal('chamber'), params: ChamberParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('store'), params: StoreParamsSchema }),
 ]);
 
 export type Feature = z.infer<typeof FeatureSchema>;
@@ -169,6 +182,7 @@ export type FilletFeature = Extract<Feature, { type: 'fillet' }>;
 export type ChamferFeature = Extract<Feature, { type: 'chamfer' }>;
 export type TransformFeature = Extract<Feature, { type: 'transform' }>;
 export type ChamberFeature = Extract<Feature, { type: 'chamber' }>;
+export type StoreFeature = Extract<Feature, { type: 'store' }>;
 
 /** Parameters while a form is open: numbers, ids, lists of ids, or a polygon's flat list of corner coordinates. */
 export type ParamValue = number | string | string[] | number[];
@@ -317,6 +331,13 @@ export const FEATURE_INFO: Record<FeatureType, FeatureInfo> = {
     defaults: CHAMBER_DEFAULTS,
     hint: 'An insulated cold-store room with a door, laid out with stacks of bins the way Kashroot lays out real chambers. The starting values are examples: replace them with your own bins and sizes.',
   },
+  store: {
+    label: 'Cold store',
+    // The store has its own form (components/ChamberPanel.tsx).
+    fields: [],
+    defaults: STORE_DEFAULTS,
+    hint: 'A building with a main door and chambers along the passage from it, arranged by the same rules as the booking site. The starting values are examples: replace them with your own building and chambers.',
+  },
 };
 
 /** What a feature is called in menus and new names: "Box", "Cut", "Shell". */
@@ -338,12 +359,12 @@ function fieldRange(field: ParamField): string {
 export function validateParams(type: FeatureType, params: Record<string, unknown>): ParamsResult {
   const result = PARAMS_SCHEMAS[type].safeParse(params);
   if (result.success) {
-    const problem = type === 'sketch' ? sketchProblem(result.data as SketchParams) : type === 'chamber' ? chamberProblem(result.data as ChamberParams) : null;
+    const problem = type === 'sketch' ? sketchProblem(result.data as SketchParams) : type === 'chamber' ? chamberProblem(result.data as ChamberParams) : type === 'store' ? storeProblem(result.data as StoreParams) : null;
     return problem ? { ok: false, error: problem } : { ok: true, params: result.data as ParamRecord };
   }
   const issue = result.error.issues[0];
   const key = String(issue?.path[0] ?? '');
-  const own = type === 'chamber' ? chamberField(key) : undefined;
+  const own = type === 'chamber' ? chamberField(key) : type === 'store' ? storeField(key) : undefined;
   if (own) {
     const unit = own.kind === 'mass' ? ' kg' : own.kind === 'count' ? '' : ' mm';
     const whole = own.kind === 'count' ? 'a whole number ' : '';
@@ -358,7 +379,7 @@ export function validateParams(type: FeatureType, params: Record<string, unknown
   }
   if (key === 'points') return { ok: false, error: `A polygon needs ${MIN_POLYGON_CORNERS} to ${MAX_POLYGON_CORNERS} corners, each within ${formatMm(POSITION_LIMITS.maxMm)} of the origin.` };
   if (key === 'target') return { ok: false, error: type === 'extrude' || type === 'revolve' ? 'Pick the sketch to use.' : 'Pick the solid to work on.' };
-  if (['op', 'open', 'plane', 'profile', 'direction', 'axis', 'edges'].includes(key)) return { ok: false, error: 'Choose one of the listed options.' };
+  if (['op', 'open', 'plane', 'profile', 'direction', 'axis', 'edges', 'sides'].includes(key)) return { ok: false, error: 'Choose one of the listed options.' };
   return { ok: false, error: `These ${FEATURE_INFO[type].label.toLowerCase()} settings are not valid.` };
 }
 
