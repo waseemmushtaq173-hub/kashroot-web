@@ -43,6 +43,8 @@ Primitives (box, cylinder) make a solid from numbers. A **sketch** is a flat out
 
 `documents/graph.ts` holds three rules: inputs come earlier in the feature list, so loops are impossible; each feature is the input of at most one operation; and an input has the right kind (Extrude and Revolve take a sketch, everything else takes solids). Features that are no one's input are the **bodies**, drawn and picked in the view: solids shaded, free sketches as see-through outlines. The inputs of an operation stay selectable in the tree; when selected, one is drawn as a see-through ghost, and editing it rebuilds everything built from it. A feature that is part of an operation cannot be deleted on its own.
 
+**Chamber** (phase 5) is a whole cold-store room as one feature. The worker builds only its insulated panels as a solid: the outline less the room less the door opening, so OpenCASCADE measures the panel volume exactly. What stands inside (the stacks of bins, the walkway, the cooling units on the back wall) is laid out in the page by `lib/coldLayout.ts`'s `planChamber`, the same rules the owner wizard and the booking site's chamber maps use, and drawn as copies of one bin (whole stacks past 20,000 bins). `modules/coldstore/layout.ts` is the only place that converts between KashForge's millimetres and coldLayout's metres. The figures (floor area, volume, stacks, bins, share of the room, panels) each show how they are worked out. Tonnes appear only from the kg per bin the designer enters; refrigeration load and cooling performance are not estimated. Every starting value is an example to replace. Operations never take a chamber: it is changed only in its own panel.
+
 **Measure** is a query, not a feature: it never changes the model or the undo history. Pick two shown bodies (click them in the view, or choose them in the panel) and the worker measures the shortest distance between their exact shapes with `BRepExtrema_DistShapeShape`, returning the two closest points. At zero distance it tells touching, overlapping and one-inside-the-other apart by the volume the two solids share (`BRepAlgoAPI_Common`). `KernelClient` sends a measurement only when no build is running or waiting, and each answer carries the keys of the shapes measured; the workspace shows it only while those are still the shapes on screen, and measures again when either body changes.
 
 The evaluator's cache key for a feature is its own parameters plus its inputs' keys, so an edit rebuilds exactly the features downstream of it. A feature whose input failed reports which input, instead of using stale geometry. Hollow a solid before cutting openings in it: OCCT's offset fails on a solid that already has a door cut through a wall, and the message says so.
@@ -69,6 +71,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 - **Units:** every length is a number of millimetres (`Millimetres` in `types/units.ts`). Volumes show in m³, L or cm³; areas in m² or cm².
 - **Axes:** Z is up, as in OpenCASCADE. The XY plane is the floor. One scene unit is 1 mm.
 - **Datum planes:** XY, XZ and YZ match Replicad's named planes exactly. A plane's Y axis is normal × X. In a sketch, U and V are those X and Y axes: on XY they are world X and Y, on XZ world X and Z, on YZ world Y and Z.
+- **Chambers:** placed by the outer front-left-bottom corner. The door wall faces −Y; the length runs from the door along +Y and the width along +X, as you stand in the door facing in.
 - **Primitives:** a box is placed by its minimum corner and grows along +X, +Y and +Z. A cylinder stands on its base centre along +Z. New features are placed just past the model's +X end.
 - **Honest tools:** `tools.ts` gives each tool the phase that makes it work. Later tools render disabled with their phase number. Raise `CURRENT_PHASE` only when that phase's tools are built and tested. A tool of the current phase that is not built yet stays in `NOT_BUILT_YET`, disabled, until it is.
 - **State:** one vanilla Zustand store per open workspace. Pure logic stays out of React so it can be tested without a browser.
@@ -85,7 +88,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | `documents/` | Feature types and schemas (`features.ts`), sketch planes and outline checks (`sketch.ts`), the dependency graph (`graph.ts`) and the project file with migrations (`document.ts`) | Phase 2–4 |
 | `engine/` | Message protocol, evaluator, geometry helpers, `KernelClient`, mesh cache, `KernelProvider` | Phase 2 |
 | `workers/` | The geometry worker | Phase 2 |
-| `modules/coldstore/` | Cold-store chamber generator | Phase 5 |
+| `modules/coldstore/` | The chamber's layout of bins (via `lib/coldLayout.ts`) and its figures with formulas | Phase 5 |
 | `exporters/` | STEP, STL, GLB and native JSON | Phase 6 |
 
 ## Phases
@@ -97,7 +100,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | 2 | OpenCASCADE in a worker; box and cylinder as real, editable solids | Done |
 | 3 | Project file, dependency graph, undo and redo; Union, Cut, Intersect, Shell, Move | Done |
 | 4 | Sketches, extrude, revolve, fillet and chamfer, measuring clearances | Done |
-| 5 | Cold-store designer | Next |
+| 5 | Cold-store designer: the chamber with panels, door, bins, cooling units, see-through view and figures (done); more to come in this phase | In progress |
 | 6 | Save, autosave, versions, exports | Planned |
 | 7 | Hardening, performance, beta | Planned |
 
@@ -123,5 +126,6 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | `tests/cad-client.spec.ts` | `KernelClient` with a fake worker: merged edits, timeouts, stalls, crashes, restart limit, Retry; measurements wait for builds, replace each other, survive a restart | Nothing |
 | `tests/cad-document.spec.ts` | The dependency graph rules; the project file: round trip, refusals, migrations | Nothing |
 | `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store, sketch drafts, the Measure tool's picks and stale answers | Nothing |
+| `tests/cad-chamber.spec.ts` | Chamber limits and checks, its boxes, the layout worked out by hand against coldLayout's rules, figures and formulas, tonnes only from entered kg | Nothing |
 | `tests/cad-sketch.spec.ts` | Sketch planes, outline checks (corner radius, crossing or flat polygons), the revolve axis check, switching outline kind, input-kind rules | Nothing |
 | `tests/cad-workspace.spec.ts` | The workspace in a browser under the production security policy, plus `/studio` | A running site (`KR_BASE_URL`) |

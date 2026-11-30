@@ -339,3 +339,32 @@ test.describe('the Measure tool', () => {
     expect(store.getState().measure).toBeNull();
   });
 });
+
+test('a chamber is placed past the model, framed when built, and never offered to an operation', () => {
+  const store = createCadStore();
+  const box = add(store, 'box');
+  store.getState().applyBuild(
+    store.getState().features.map((f) => ({ id: f.id, key: featureKey(f), state: 'ok' as const, volumeMm3: 1, areaMm2: 1, bounds: { min: [0, 0, 0] as const, max: [2000, 1000, 1000] as const } })),
+    [],
+    [],
+  );
+  store.getState().startDraft('chamber');
+  expect(Number(store.getState().draft?.params.x)).toBeGreaterThan(2000);
+  const r = store.getState().commitDraft();
+  expect(r.ok).toBe(true);
+  expect(names(store)).toEqual(['Box 1', 'Chamber 1']);
+  expect(store.getState().fitPending).toBe(true);
+
+  // Shell starts from a solid, never the chamber, even with the chamber selected.
+  store.getState().select({ kind: 'feature', id: r.ok ? r.id : '' });
+  store.getState().startDraft('shell');
+  expect(store.getState().draft?.params.target).toBe(box);
+
+  // Edits to a chamber are checked as a whole: the door must still fit.
+  const id = r.ok ? r.id : '';
+  expect(store.getState().updateFeatureParam(id, 'width', 4000)).toEqual({
+    ok: false,
+    error: 'The door does not fit in the front wall: 2,800 mm from the left wall plus 2,400 mm wide is more than the 4,000 mm width.',
+  });
+  expect(store.getState().updateFeatureParam(id, 'length', 14_000)).toEqual({ ok: true, id });
+});

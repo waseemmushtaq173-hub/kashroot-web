@@ -35,7 +35,7 @@ import {
   type SketchProfile,
 } from '@/features/cad/documents/features';
 import { convertProfile } from '@/features/cad/documents/sketch';
-import { bodyIds, consumersOf, downstreamOf, shownBodyIds, validateGraph } from '@/features/cad/documents/graph';
+import { bodyIds, bodyKind, consumersOf, downstreamOf, shownBodyIds, validateGraph } from '@/features/cad/documents/graph';
 import type { KernelStatus } from '@/features/cad/engine/KernelClient';
 import type { Bounds, KernelErrorCode, MeasureOutcome } from '@/features/cad/engine/protocol';
 import type { ToolId } from '@/features/cad/tools';
@@ -152,6 +152,8 @@ export interface CadState {
   panels: Record<PanelName, boolean>;
   /** Open while the Measure tool is in use. */
   measure: MeasureState | null;
+  /** Chambers' panels drawn see-through, so the stacks inside show. */
+  seeThrough: boolean;
   settingsOpen: boolean;
   licencesOpen: boolean;
 
@@ -191,6 +193,7 @@ export interface CadState {
   /** Keeps an answer only if it is for the two bodies picked now, as they are now. */
   setMeasureOutcome: (outcome: MeasureOutcome) => void;
   closeMeasure: () => void;
+  setSeeThrough: (on: boolean) => void;
 }
 
 export function sameSelection(a: Selection, b: Selection): boolean {
@@ -300,7 +303,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
       const { features } = get();
       return bodyIds(features).filter((id) => {
         const f = features.find((x) => x.id === id);
-        return f?.visible && (f.type === 'sketch') === (kind === 'sketch');
+        return f?.visible && bodyKind(f) === kind;
       });
     };
 
@@ -327,6 +330,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
       viewCommand: null,
       panels: { tree: !options.compact, inspector: !options.compact },
       measure: null,
+      seeThrough: true,
       settingsOpen: false,
       licencesOpen: false,
 
@@ -349,7 +353,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
         const s = get();
         const info = FEATURE_INFO[type];
         let params: ParamRecord = { ...info.defaults };
-        if (type === 'box' || type === 'cylinder') {
+        if (type === 'box' || type === 'cylinder' || type === 'chamber') {
           const bodies = new Set(bodyIds(s.features));
           params.x = placementX(s.featureStatus, type === 'cylinder' ? Number(info.defaults.radius) : 0, bodies);
         } else if (type === 'sketch') {
@@ -407,7 +411,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
           draft: null,
           activeTool: 'select',
           selection: { kind: 'feature', id: feature.id },
-          fitPending: feature.type === 'box' || feature.type === 'cylinder',
+          fitPending: feature.type === 'box' || feature.type === 'cylinder' || feature.type === 'chamber',
         });
         return { ok: true, id: feature.id };
       },
@@ -600,6 +604,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
       closeMeasure: () => {
         if (get().measure) set({ measure: null, activeTool: 'select' });
       },
+      setSeeThrough: (seeThrough) => set({ seeThrough }),
     };
   });
 }

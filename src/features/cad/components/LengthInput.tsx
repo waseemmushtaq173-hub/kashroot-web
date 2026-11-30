@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 
-import { formatNumber, parseAngle, parseLength, type LengthRules, type Millimetres } from '@/features/cad/types/units';
+import { formatNumber, parseAmount, parseAngle, parseLength, type AmountRules, type LengthRules, type Millimetres } from '@/features/cad/types/units';
 import { cx } from '@/features/cad/utils/cx';
 
 type Parsed = { ok: true; value: number } | { ok: false; error: string };
@@ -153,4 +153,21 @@ export function AngleInput({ valueDeg, minDeg, maxDeg, ...rest }: AngleProps) {
       }}
     />
   );
+}
+
+interface AmountProps {
+  id: string;
+  label: string;
+  value: number;
+  onCommit: (value: number) => void;
+  rules: AmountRules;
+  /** Shown after the number: "bins", "kg". */
+  unit: string;
+  hint?: string;
+  onValidityChange?: (valid: boolean) => void;
+}
+
+/** A count or a weight: "6", "1,200", "350 kg". */
+export function AmountInput({ rules, ...rest }: AmountProps) {
+  return <NumericInput {...rest} parse={(text) => parseAmount(text, rules)} />;
 }

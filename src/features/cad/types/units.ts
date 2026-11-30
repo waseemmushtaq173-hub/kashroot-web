@@ -99,6 +99,36 @@ export function parseLength(input: string, rules: LengthRules = {}): LengthResul
   return { ok: true, mm };
 }
 
+export interface AmountRules {
+  min: number;
+  max: number;
+  /** Whole numbers only, for counts. */
+  whole?: boolean;
+  /** A unit people may type after the number, such as "kg". */
+  unit?: string;
+  /** What the quantity is, for messages: "bins high", "kg". */
+  noun: string;
+}
+
+export type AmountResult = { ok: true; value: number } | { ok: false; error: string };
+
+/**
+ * Read a plain quantity someone typed: a count ("6", "1,200") or a weight
+ * ("350", "350 kg"). Grouping commas are read as for lengths.
+ */
+export function parseAmount(input: string, rules: AmountRules): AmountResult {
+  const text = input.trim().toLowerCase().replace(GROUP_SPACES, '');
+  const numberText = rules.unit && text.endsWith(rules.unit) ? text.slice(0, -rules.unit.length) : text;
+  const example = rules.whole ? 'a whole number, for example 6' : `a number, for example ${formatNumber(rules.max / 4)}`;
+  if (numberText.length === 0 || !NUMBER_SHAPE.test(numberText)) return { ok: false, error: `Enter ${example}.` };
+  if (!commasAreGrouping(numberText.split('.')[0])) return { ok: false, error: 'Use a dot for decimals. Commas only group thousands.' };
+  const value = Number(numberText.replace(/,/g, ''));
+  if (!Number.isFinite(value)) return { ok: false, error: `Enter ${example}.` };
+  if (rules.whole && !Number.isInteger(value)) return { ok: false, error: `Enter ${example}.` };
+  if (value < rules.min || value > rules.max) return { ok: false, error: `Enter ${formatNumber(rules.min)} to ${formatNumber(rules.max)} ${rules.noun}.` };
+  return { ok: true, value: Math.round(value * 1000) / 1000 };
+}
+
 /** A number with Indian digit grouping (1,20,000) and at most three decimals. */
 export function formatNumber(value: number, maxDecimals: number = LENGTH_DECIMALS): string {
   return roundMm(value).toLocaleString('en-IN', { maximumFractionDigits: maxDecimals, minimumFractionDigits: 0 });

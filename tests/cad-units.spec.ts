@@ -5,7 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { formatArea, formatMm, formatNumber, formatVolume, parseLength, roundMm, type LengthRules } from '@/features/cad/types/units';
+import { formatArea, formatMm, formatNumber, formatVolume, parseAmount, parseLength, roundMm, type LengthRules } from '@/features/cad/types/units';
 import { GRID_LIMITS } from '@/features/cad/utils/grid';
 
 function accepts(input: string, mm: number, rules?: LengthRules) {
@@ -123,4 +123,18 @@ test.describe('coordinates, volumes and areas', () => {
     expect(formatArea(392e6)).toBe('392 m²');
     expect(formatArea(5000)).toBe('50 cm²');
   });
+});
+
+test('counts and weights', () => {
+  const bins = { min: 0, max: 100, whole: true, noun: 'bins' };
+  const kg = { min: 0, max: 1500, unit: 'kg', noun: 'kg' };
+  expect(parseAmount('6', bins)).toEqual({ ok: true, value: 6 });
+  expect(parseAmount(' 1,200 ', { ...bins, max: 5000 })).toEqual({ ok: true, value: 1200 });
+  expect(parseAmount('2.5', bins)).toEqual({ ok: false, error: 'Enter a whole number, for example 6.' });
+  expect(parseAmount('101', bins)).toEqual({ ok: false, error: 'Enter 0 to 100 bins.' });
+  expect(parseAmount('350 kg', kg)).toEqual({ ok: true, value: 350 });
+  expect(parseAmount('12.5kg', kg)).toEqual({ ok: true, value: 12.5 });
+  expect(parseAmount('-5', kg).ok).toBe(false);
+  expect(parseAmount('1,5', kg)).toEqual({ ok: false, error: 'Use a dot for decimals. Commas only group thousands.' });
+  expect(parseAmount('', kg).ok).toBe(false);
 });

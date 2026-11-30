@@ -69,6 +69,15 @@ export function downstreamOf(features: readonly Feature[], id: string): Set<stri
 }
 
 /** Extrude and Revolve are built from a sketch; every other operation from solids. */
+/**
+ * What kind of body a feature makes: a solid that operations can take, a
+ * sketch for Extrude and Revolve, or a chamber, which is edited only in its
+ * own panel (its bins and cooling units follow its parameters).
+ */
+export function bodyKind(feature: Pick<Feature, 'type'>): 'solid' | 'sketch' | 'chamber' {
+  return feature.type === 'sketch' ? 'sketch' : feature.type === 'chamber' ? 'chamber' : 'solid';
+}
+
 export function needsSketchInputs(feature: Pick<Feature, 'type'>): boolean {
   return feature.type === 'extrude' || feature.type === 'revolve';
 }
@@ -91,6 +100,7 @@ export function validateGraph(features: readonly Feature[]): GraphCheck {
       if (at === undefined) return { ok: false, error: `${f.name} needs a solid that is not in the model.` };
       if (at >= i) return { ok: false, error: `${f.name} needs ${features[at].name}, which comes after it.` };
       const source = features[at];
+      if (source.type === 'chamber') return { ok: false, error: `${f.name} cannot take ${source.name}: a chamber is changed only in its own panel.` };
       if (needsSketchInputs(f) && source.type !== 'sketch') return { ok: false, error: `${f.name} needs a sketch, and ${source.name} is a solid.` };
       if (!needsSketchInputs(f) && source.type === 'sketch') {
         return { ok: false, error: `${f.name} needs solids, and ${source.name} is a sketch. Extrude or revolve it first.` };

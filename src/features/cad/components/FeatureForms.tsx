@@ -3,7 +3,9 @@
 import { AlertTriangle, Loader2, Plus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
+import { ChamberFields, ChamberFigures, SeeThroughToggle } from '@/features/cad/components/ChamberPanel';
 import { AngleInput, LengthInput } from '@/features/cad/components/LengthInput';
+import type { ChamberParams } from '@/features/cad/documents/chamber';
 import {
   ANGLE_LIMITS,
   CORNER_LIMITS,
@@ -42,7 +44,7 @@ import {
   type ParamRecord,
   type ParamValue,
 } from '@/features/cad/documents/features';
-import { bodyIds, consumersOf, featureInputs, needsSketchInputs } from '@/features/cad/documents/graph';
+import { bodyIds, bodyKind, consumersOf, featureInputs, needsSketchInputs } from '@/features/cad/documents/graph';
 import { PLANE_AXES, PLANE_LABELS, axisLabel, directionLabel, polygonCorners } from '@/features/cad/documents/sketch';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import type { FeatureStatus, OkStatus } from '@/features/cad/state/store';
@@ -69,6 +71,8 @@ const FIELD_GROUPS: Record<FeatureType, { kind: ParamField['kind']; legend: stri
   shell: [{ kind: 'thickness', legend: null }],
   fillet: [{ kind: 'size', legend: null }],
   chamfer: [{ kind: 'size', legend: null }],
+  // Chambers have their own form (ChamberFields).
+  chamber: [],
   transform: [
     { kind: 'position', legend: 'Move by' },
     { kind: 'angle', legend: 'Turn' },
@@ -219,7 +223,7 @@ function OpenSidePicker({ id, value, onChange }: { id: string; value: OpenSide; 
 function useBodies(kind: 'sketch' | 'solid'): Feature[] {
   const features = useCad((s) => s.features);
   const ids = new Set(bodyIds(features));
-  return features.filter((f) => ids.has(f.id) && f.visible && (f.type === 'sketch') === (kind === 'sketch'));
+  return features.filter((f) => ids.has(f.id) && f.visible && bodyKind(f) === kind);
 }
 
 function Choice<T extends string>({ id, label, value, options, onChange }: { id: string; label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (v: T) => void }) {
@@ -369,7 +373,7 @@ function usePlaneOf(sketchId: string): SketchPlane {
 }
 
 function submitLabel(type: FeatureType, params: ParamRecord): string {
-  if (type === 'box' || type === 'cylinder' || type === 'sketch') return `Create ${FEATURE_INFO[type].label.toLowerCase()}`;
+  if (type === 'box' || type === 'cylinder' || type === 'sketch' || type === 'chamber') return `Create ${FEATURE_INFO[type].label.toLowerCase()}`;
   return `Apply ${featureLabel({ type, params }).toLowerCase()}`;
 }
 
@@ -413,6 +417,12 @@ export function DraftForm() {
       </div>
 
       {type === 'sketch' && <SketchFields idPrefix="cad-draft" params={params as unknown as SketchParams} onChange={set} onValidityChange={markValidity} />}
+      {type === 'chamber' && (
+        <>
+          <ChamberFigures params={params as unknown as ChamberParams} />
+          <ChamberFields idPrefix="cad-draft" params={params as unknown as ChamberParams} onChange={set} onValidityChange={markValidity} />
+        </>
+      )}
       {(type === 'extrude' || type === 'revolve') && (
         <SolidPicker id="cad-draft-target" label="Sketch" value={String(params.target)} options={sketches} onChange={(id) => set('target', id)} />
       )}
@@ -588,12 +598,17 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
       <div>
         <h3 className="text-base font-semibold text-ink">{feature.name}</h3>
         <p className="text-xs text-ink-soft">
-          {feature.type === 'sketch' ? `${label} · ${sketchKind(feature.params)}` : `${label} · solid`}
+          {feature.type === 'sketch' ? `${label} · ${sketchKind(feature.params)}` : feature.type === 'chamber' ? `${label} · cold-store room` : `${label} · solid`}
           {consumer ? ` · part of ${consumer.name}` : ''}
         </p>
       </div>
       <BuildState status={status} />
-      {shown && <Measurements status={shown} isSketch={feature.type === 'sketch'} />}
+      {feature.type === 'chamber' ? (
+        // OpenCASCADE's panel volume only when it is for these values, not a rebuild still running.
+        <ChamberFigures params={feature.params} panelVolumeMm3={status?.state === 'ok' ? status.volumeMm3 : undefined} />
+      ) : (
+        shown && <Measurements status={shown} isSketch={feature.type === 'sketch'} />
+      )}
       <NameField id="cad-feature-name" value={feature.name} onRename={(name) => api.getState().renameFeature(feature.id, name)} />
 
       {inputs.length > 0 && (
@@ -621,6 +636,12 @@ export function FeatureProperties({ feature }: { feature: Feature }) {
       )}
 
       {feature.type === 'sketch' && <SketchFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} />}
+      {feature.type === 'chamber' && (
+        <>
+          <SeeThroughToggle />
+          <ChamberFields idPrefix={`cad-${feature.id}`} params={feature.params} onChange={update} />
+        </>
+      )}
       {feature.type === 'extrude' && <DirectionPicker id={`cad-${feature.id}-direction`} plane={inputPlane} value={feature.params.direction} onChange={(d) => update('direction', d)} />}
       {feature.type === 'revolve' && <AxisPicker id={`cad-${feature.id}-axis`} plane={inputPlane} value={feature.params.axis} onChange={(a) => update('axis', a)} />}
       {feature.type === 'boolean' && <OpPicker value={feature.params.op} onChange={(op) => update('op', op)} />}

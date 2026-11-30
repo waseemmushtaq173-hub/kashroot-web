@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 
 import { expect, test } from '@playwright/test';
 
+import { CHAMBER_DEFAULTS, panelVolumeMm3 } from '@/features/cad/documents/chamber';
 import type { Feature } from '@/features/cad/documents/features';
 import type { Shape3D } from 'replicad';
 import { Evaluator } from '@/features/cad/engine/evaluator';
@@ -531,5 +532,38 @@ test.describe('measuring between bodies with OpenCASCADE', () => {
     const r = e.measure('a', 'b');
     expect(r.ok && [r.keyA, r.keyB]).toEqual(built.map((x) => x.key));
     e.dispose();
+  });
+});
+
+test.describe('cold-store chambers on real OpenCASCADE geometry', () => {
+  const room = (id: string, over: Record<string, number> = {}): Feature => ({ id, name: id, visible: true, type: 'chamber', params: { ...CHAMBER_DEFAULTS, ...over } });
+  const close = (actual: number, expected: number) => expect(Math.abs(actual / expected - 1), `${actual} vs ${expected}`).toBeLessThan(1e-9);
+
+  test('the panels are one valid solid: the outline less the room and the door opening', () => {
+    const evaluator = new Evaluator(kernel);
+    const [r] = evaluator.build([room('c', { x: 1000, y: -500 })]).results;
+    const panels = ok(r);
+    close(panels.volumeMm3, panelVolumeMm3({ ...CHAMBER_DEFAULTS, x: 1000, y: -500 }));
+    expect(panels.volumeMm3 / 1e9).toBeCloseTo(43.528, 6);
+    expect(panels.bounds).toEqual({ min: [1000, -500, 0], max: [9200, 11_700, 6200] });
+    evaluator.dispose();
+  });
+
+  test('no floor insulation and a door the full height still make a valid solid', () => {
+    const evaluator = new Evaluator(kernel);
+    const p = { floor: 0, doorHeight: 6000 };
+    const [r] = evaluator.build([room('c', p)]).results;
+    close(ok(r).volumeMm3, panelVolumeMm3({ ...CHAMBER_DEFAULTS, ...p }));
+    evaluator.dispose();
+  });
+
+  test('the clearance to a chamber is measured to its panels', () => {
+    const evaluator = new Evaluator(kernel);
+    // A box 1.5 m beyond the chamber's right-hand panels (outer x max is 8,200 mm).
+    evaluator.build([room('c'), box('b', 1000, 1000, 1000, 9700)]);
+    const m = evaluator.measure('c', 'b');
+    if (m.ok) expect(m.distanceMm).toBeCloseTo(1500, 9);
+    expect(m).toMatchObject({ ok: true, contact: 'apart' });
+    evaluator.dispose();
   });
 });

@@ -2,7 +2,7 @@
  * Features: the parametric building blocks of a model.
  *
  * Primitives (box, cylinder) make a solid from numbers, and a sketch makes
- * a flat outline. Operations (extrude, revolve, boolean, shell, fillet,
+ * a flat outline. A chamber is a whole cold-store room (documents/chamber.ts). Operations (extrude, revolve, boolean, shell, fillet,
  * chamfer, transform) make a solid from earlier features, which they name
  * by id: those are the model's dependencies (see graph.ts).
  *
@@ -12,10 +12,11 @@
  */
 import { z } from 'zod';
 
+import { CHAMBER_DEFAULTS, CHAMBER_FIELDS, chamberField, chamberProblem, type ChamberKey, type ChamberParams } from '@/features/cad/documents/chamber';
 import { sketchProblem } from '@/features/cad/documents/sketch';
-import { formatMm, type LengthRules } from '@/features/cad/types/units';
+import { formatMm, formatNumber, type LengthRules } from '@/features/cad/types/units';
 
-export const FEATURE_TYPES = ['box', 'cylinder', 'sketch', 'extrude', 'revolve', 'boolean', 'shell', 'fillet', 'chamfer', 'transform'] as const;
+export const FEATURE_TYPES = ['box', 'cylinder', 'sketch', 'extrude', 'revolve', 'boolean', 'shell', 'fillet', 'chamfer', 'transform', 'chamber'] as const;
 export type FeatureType = (typeof FEATURE_TYPES)[number];
 export type PrimitiveType = 'box' | 'cylinder';
 
@@ -97,6 +98,15 @@ export const BooleanParamsSchema = z.strictObject({ op: z.enum(BOOLEAN_OPS), tar
 export const ShellParamsSchema = z.strictObject({ target: ref, thickness, open: z.enum(OPEN_SIDES) });
 export const FilletParamsSchema = z.strictObject({ target: ref, radius: size, edges: z.enum(EDGE_RULES) });
 export const ChamferParamsSchema = z.strictObject({ target: ref, distance: size, edges: z.enum(EDGE_RULES) });
+/** Built from the field table in documents/chamber.ts, so the form, the messages and the checks share one set of limits. */
+export const ChamberParamsSchema = z.strictObject(
+  Object.fromEntries(
+    CHAMBER_FIELDS.map((f) => {
+      const n = z.number().min(f.min).max(f.max);
+      return [f.key, f.kind === 'count' ? n.int() : n];
+    }),
+  ) as Record<ChamberKey, z.ZodNumber>,
+);
 export const TransformParamsSchema = z.strictObject({ target: ref, dx: position, dy: position, dz: position, rotateZ: angle });
 
 export const PARAMS_SCHEMAS = {
@@ -110,6 +120,7 @@ export const PARAMS_SCHEMAS = {
   fillet: FilletParamsSchema,
   chamfer: ChamferParamsSchema,
   transform: TransformParamsSchema,
+  chamber: ChamberParamsSchema,
 } as const;
 
 export type BoxParams = z.infer<typeof BoxParamsSchema>;
@@ -122,6 +133,7 @@ export type ShellParams = z.infer<typeof ShellParamsSchema>;
 export type FilletParams = z.infer<typeof FilletParamsSchema>;
 export type ChamferParams = z.infer<typeof ChamferParamsSchema>;
 export type TransformParams = z.infer<typeof TransformParamsSchema>;
+export type { ChamberParams };
 
 const common = {
   id: z.string().min(1).max(64),
@@ -142,6 +154,7 @@ export const FeatureSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...common, type: z.literal('fillet'), params: FilletParamsSchema }),
   z.strictObject({ ...common, type: z.literal('chamfer'), params: ChamferParamsSchema }),
   z.strictObject({ ...common, type: z.literal('transform'), params: TransformParamsSchema }),
+  z.strictObject({ ...common, type: z.literal('chamber'), params: ChamberParamsSchema }),
 ]);
 
 export type Feature = z.infer<typeof FeatureSchema>;
@@ -155,6 +168,7 @@ export type ShellFeature = Extract<Feature, { type: 'shell' }>;
 export type FilletFeature = Extract<Feature, { type: 'fillet' }>;
 export type ChamferFeature = Extract<Feature, { type: 'chamfer' }>;
 export type TransformFeature = Extract<Feature, { type: 'transform' }>;
+export type ChamberFeature = Extract<Feature, { type: 'chamber' }>;
 
 /** Parameters while a form is open: numbers, ids, lists of ids, or a polygon's flat list of corner coordinates. */
 export type ParamValue = number | string | string[] | number[];
@@ -296,6 +310,13 @@ export const FEATURE_INFO: Record<FeatureType, FeatureInfo> = {
     defaults: { target: '', dx: 0, dy: 0, dz: 0, rotateZ: 0 },
     hint: 'Turns the solid about a vertical line through the centre of its footprint, then moves it.',
   },
+  chamber: {
+    label: 'Chamber',
+    // The chamber has its own form, grouped by topic (components/ChamberFields.tsx).
+    fields: [],
+    defaults: CHAMBER_DEFAULTS,
+    hint: 'An insulated cold-store room with a door, laid out with stacks of bins the way Kashroot lays out real chambers. The starting values are examples: replace them with your own bins and sizes.',
+  },
 };
 
 /** What a feature is called in menus and new names: "Box", "Cut", "Shell". */
@@ -317,11 +338,17 @@ function fieldRange(field: ParamField): string {
 export function validateParams(type: FeatureType, params: Record<string, unknown>): ParamsResult {
   const result = PARAMS_SCHEMAS[type].safeParse(params);
   if (result.success) {
-    const problem = type === 'sketch' ? sketchProblem(result.data as SketchParams) : null;
+    const problem = type === 'sketch' ? sketchProblem(result.data as SketchParams) : type === 'chamber' ? chamberProblem(result.data as ChamberParams) : null;
     return problem ? { ok: false, error: problem } : { ok: true, params: result.data as ParamRecord };
   }
   const issue = result.error.issues[0];
   const key = String(issue?.path[0] ?? '');
+  const own = type === 'chamber' ? chamberField(key) : undefined;
+  if (own) {
+    const unit = own.kind === 'mass' ? ' kg' : own.kind === 'count' ? '' : ' mm';
+    const whole = own.kind === 'count' ? 'a whole number ' : '';
+    return { ok: false, error: `${own.label} must be ${whole}between ${formatNumber(own.min)}${unit} and ${formatNumber(own.max)}${unit}.` };
+  }
   const field = FEATURE_INFO[type].fields.find((f) => f.key === key);
   if (field) return { ok: false, error: `${field.label} must be between ${fieldRange(field)}.` };
   if (key === 'tools') {

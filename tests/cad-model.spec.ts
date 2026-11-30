@@ -132,7 +132,7 @@ test.describe('toolbar phases', () => {
   test('every tool the workspace promises is listed once, with a real phase', () => {
     const ids = TOOLS.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const id of ['new', 'open', 'save', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure', 'fit', 'grid', 'axes', 'export', 'settings']) {
+    for (const id of ['new', 'open', 'save', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'chamber', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure', 'fit', 'grid', 'axes', 'export', 'settings']) {
       expect(ids, id).toContain(id);
     }
     for (const t of TOOLS) {
@@ -144,9 +144,9 @@ test.describe('toolbar phases', () => {
 
   test('only the tools that work are enabled', () => {
     // Raise this list together with CURRENT_PHASE and NOT_BUILT_YET, never ahead of the code.
-    expect(CURRENT_PHASE).toBe(4);
+    expect(CURRENT_PHASE).toBe(5);
     expect([...NOT_BUILT_YET]).toEqual([]);
-    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure', 'fit', 'grid', 'axes', 'settings']);
+    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'chamber', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure', 'fit', 'grid', 'axes', 'settings']);
     // A tool of a later phase is never enabled.
     expect(isToolAvailable(TOOLS.find((t) => t.id === 'save')!)).toBe(false);
   });

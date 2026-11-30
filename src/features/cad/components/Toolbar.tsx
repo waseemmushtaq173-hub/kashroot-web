@@ -25,6 +25,7 @@ import {
   Settings,
   SquareRoundCorner,
   SquaresIntersect,
+  Warehouse,
   SquaresSubtract,
   SquaresUnite,
   Undo2,
@@ -35,7 +36,7 @@ import Link from 'next/link';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import type { PanelName } from '@/features/cad/state/store';
 import { TOOLS, TOOL_GROUP_LABELS, isToolAvailable, type ToolDef, type ToolGroup, type ToolId } from '@/features/cad/tools';
-import { bodyIds } from '@/features/cad/documents/graph';
+import { bodyIds, bodyKind } from '@/features/cad/documents/graph';
 import { cx } from '@/features/cad/utils/cx';
 
 const ICONS: Record<ToolId, LucideIcon> = {
@@ -55,6 +56,7 @@ const ICONS: Record<ToolId, LucideIcon> = {
   cut: SquaresSubtract,
   intersect: SquaresIntersect,
   shell: PackageOpen,
+  chamber: Warehouse,
   fillet: SquareRoundCorner,
   chamfer: Octagon,
   move: Move3d,
@@ -91,14 +93,14 @@ function ToolButton({ tool, pressed, onRun, blocked, label }: { tool: ToolDef; p
       title={title}
       onClick={onRun}
       className={cx(
-        // Labels need about 1600 px for all twenty-four tools; narrower screens get 32 px icons with tooltips, so nothing scrolls off from 1024 px up.
-        'relative my-1 flex min-w-[2rem] flex-col items-center justify-center gap-1 rounded-md px-1.5 transition-colors min-[1600px]:min-w-[3.25rem]',
+        // Labels need about 1700 px for all twenty-five tools; narrower screens get 32 px icons with tooltips, so nothing scrolls off from 1024 px up.
+        'relative my-1 flex min-w-[2rem] flex-col items-center justify-center gap-1 rounded-md px-1.5 transition-colors min-[1700px]:min-w-[3.25rem]',
         available && !blocked ? 'text-ink hover:bg-forest-soft' : 'cursor-not-allowed text-ink-soft/40',
         pressed && 'bg-forest-soft text-forest ring-1 ring-inset ring-forest/25',
       )}
     >
       <Icon className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden />
-      <span className="hidden text-[11px] leading-none min-[1600px]:block">{tool.label}</span>
+      <span className="hidden text-[11px] leading-none min-[1700px]:block">{tool.label}</span>
       {!available && (
         <span className="absolute right-0.5 top-0.5 rounded bg-kr-neutral-100 px-1 font-mono text-[9px] leading-[14px] text-ink-soft" aria-hidden>
           P{tool.phase}
@@ -138,14 +140,15 @@ export function Toolbar() {
   const counts = useCad((s) => {
     const ids = new Set(bodyIds(s.features));
     const shown = s.features.filter((f) => ids.has(f.id) && f.visible);
-    return `${shown.filter((f) => f.type !== 'sketch').length}:${shown.filter((f) => f.type === 'sketch').length}`;
+    const of = (kind: ReturnType<typeof bodyKind>) => shown.filter((f) => bodyKind(f) === kind).length;
+    return `${of('solid')}:${of('sketch')}:${of('chamber')}`;
   });
-  const [solidCount, sketchCount] = counts.split(':').map(Number);
+  const [solidCount, sketchCount, chamberCount] = counts.split(':').map(Number);
 
   const blockedOf = (tool: ToolDef): string | undefined => {
     if (tool.id === 'undo' && !undoLabel) return 'Nothing to undo.';
     if (tool.id === 'redo' && !redoLabel) return 'Nothing to redo.';
-    const have = tool.needs?.kind === 'sketch' ? sketchCount : tool.needs?.kind === 'body' ? solidCount + sketchCount : solidCount;
+    const have = tool.needs?.kind === 'sketch' ? sketchCount : tool.needs?.kind === 'body' ? solidCount + sketchCount + chamberCount : solidCount;
     if (tool.needs && have < tool.needs.count) return tool.needs.reason;
     return undefined;
   };
@@ -156,7 +159,7 @@ export function Toolbar() {
   };
 
   const pressedOf = (id: ToolId): boolean | undefined => {
-    if (['select', 'box', 'cylinder', 'sketch', 'extrude', 'revolve', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure'].includes(id)) return activeTool === id;
+    if (['select', 'box', 'cylinder', 'chamber', 'sketch', 'extrude', 'revolve', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure'].includes(id)) return activeTool === id;
     if (id === 'grid') return showGrid;
     if (id === 'axes') return showAxes;
     if (id === 'settings') return settingsOpen;
@@ -170,7 +173,7 @@ export function Toolbar() {
       s.cancelDraft();
       s.closeMeasure();
     } else if (id === 'measure') s.startMeasure();
-    else if (id === 'box' || id === 'cylinder' || id === 'sketch' || id === 'extrude' || id === 'revolve') s.startDraft(id);
+    else if (id === 'box' || id === 'cylinder' || id === 'chamber' || id === 'sketch' || id === 'extrude' || id === 'revolve') s.startDraft(id);
     else if (id === 'union' || id === 'cut' || id === 'intersect') s.startDraft('boolean', { op: id });
     else if (id === 'shell' || id === 'fillet' || id === 'chamfer') s.startDraft(id);
     else if (id === 'move') s.startDraft('transform');
