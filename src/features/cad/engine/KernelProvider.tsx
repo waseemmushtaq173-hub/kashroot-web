@@ -1,11 +1,12 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { Object3D } from 'three';
 
 import { createGeometryWorker } from '@/features/cad/engine/createGeometryWorker';
 import { KernelClient } from '@/features/cad/engine/KernelClient';
 import { MeshCache } from '@/features/cad/engine/meshCache';
-import type { BuiltEvent } from '@/features/cad/engine/protocol';
+import type { BuiltEvent, ExportOutcome } from '@/features/cad/engine/protocol';
 import { useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { measureQuery, type BuildSummary, type CadState } from '@/features/cad/state/store';
 
@@ -13,6 +14,10 @@ interface KernelContextValue {
   meshes: MeshCache;
   /** Start a fresh geometry worker after a failure. */
   retry: () => void;
+  /** A STEP file of the named bodies' exact shapes, once every build sent so far is done; null if replaced or the kernel stopped. */
+  exportStep: (bodies: { id: string; name: string }[]) => Promise<ExportOutcome | null>;
+  /** The view's group of model bodies (FeatureMeshes), for exporting what the view shows. */
+  modelRef: RefObject<Object3D | null>;
 }
 
 const KernelContext = createContext<KernelContextValue | null>(null);
@@ -35,6 +40,7 @@ export function KernelProvider({ children }: { children: ReactNode }) {
   const api = useCadStoreApi();
   const [meshes] = useState(() => new MeshCache());
   const clientRef = useRef<KernelClient | null>(null);
+  const modelRef = useRef<Object3D | null>(null);
 
   useEffect(() => {
     const client = new KernelClient({
@@ -79,7 +85,15 @@ export function KernelProvider({ children }: { children: ReactNode }) {
     };
   }, [api, meshes]);
 
-  const value = useMemo<KernelContextValue>(() => ({ meshes, retry: () => clientRef.current?.retry() }), [meshes]);
+  const value = useMemo<KernelContextValue>(
+    () => ({
+      meshes,
+      retry: () => clientRef.current?.retry(),
+      exportStep: (bodies) => clientRef.current?.exportStep(bodies) ?? Promise.resolve(null),
+      modelRef,
+    }),
+    [meshes],
+  );
   return <KernelContext.Provider value={value}>{children}</KernelContext.Provider>;
 }
 

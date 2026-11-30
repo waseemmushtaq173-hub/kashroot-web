@@ -10,7 +10,7 @@ import opencascade from 'replicad-opencascadejs';
 
 import { describeKernelError } from '@/features/cad/engine/errors';
 import { Evaluator } from '@/features/cad/engine/evaluator';
-import { WASM_BYTES, transferablesOf, type BuildRequest, type KernelEvent, type KernelRequest, type MeasureRequest } from '@/features/cad/engine/protocol';
+import { WASM_BYTES, transferablesOf, type BuildRequest, type ExportStepRequest, type KernelEvent, type KernelRequest, type MeasureRequest } from '@/features/cad/engine/protocol';
 
 interface WorkerScope {
   postMessage(message: KernelEvent, transfer?: Transferable[]): void;
@@ -41,6 +41,13 @@ function measure(request: MeasureRequest) {
     ? evaluator.measure(request.a, request.b)
     : { ok: false as const, a: request.a, b: request.b, message: 'The geometry kernel is still loading.' };
   post({ type: 'measured', requestId: request.requestId, outcome, ms: Math.round(performance.now() - started) });
+}
+
+/** A STEP file of the bodies as last built. The client sends it only once that build is done. */
+async function exportStep(request: ExportStepRequest) {
+  const started = performance.now();
+  const outcome = evaluator ? await evaluator.exportStep(request.bodies) : { ok: false as const, message: 'The geometry kernel is still loading.' };
+  post({ type: 'exported', requestId: request.requestId, outcome, ms: Math.round(performance.now() - started) }, outcome.ok ? [outcome.bytes] : []);
 }
 
 /**
@@ -104,6 +111,7 @@ async function load() {
 scope.addEventListener('message', (event) => {
   if (event.data?.type === 'build') handle(event.data);
   else if (event.data?.type === 'measure') measure(event.data);
+  else if (event.data?.type === 'export-step') void exportStep(event.data);
 });
 
 void load();

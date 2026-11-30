@@ -145,10 +145,11 @@ test.describe('toolbar phases', () => {
   test('only the tools that work are enabled', () => {
     // Raise this list together with CURRENT_PHASE and NOT_BUILT_YET, never ahead of the code.
     expect(CURRENT_PHASE).toBe(6);
-    expect([...NOT_BUILT_YET]).toEqual(['export']);
-    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'open', 'save', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'chamber', 'store', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure', 'fit', 'grid', 'axes', 'settings']);
+    expect([...NOT_BUILT_YET]).toEqual([]);
+    expect(TOOLS.filter((t) => isToolAvailable(t)).map((t) => t.id)).toEqual(['new', 'open', 'save', 'export', 'undo', 'redo', 'select', 'sketch', 'extrude', 'revolve', 'box', 'cylinder', 'chamber', 'store', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure', 'fit', 'grid', 'axes', 'settings']);
     // A tool of a later phase is never enabled.
-    expect(isToolAvailable(TOOLS.find((t) => t.id === 'export')!)).toBe(false); // phase 6, not built yet
+    // Every tool is built: none is shown waiting for a later phase now.
+    expect(TOOLS.every((t) => isToolAvailable(t))).toBe(true);
   });
 });
 

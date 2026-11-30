@@ -5,6 +5,8 @@
  * Needs the site running (KR_BASE_URL, default http://localhost:3000).
  * Run: npx playwright test tests/cad-workspace.spec.ts
  */
+import { readFileSync } from 'node:fs';
+
 import { expect, test, type Page } from '@playwright/test';
 
 const VIEWPORT = '[data-testid="cad-viewport"]';
@@ -46,7 +48,7 @@ test.describe('KashForge workspace', () => {
     await expect(page).toHaveTitle(/KashForge/);
     await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible();
 
-    for (const id of ['new', 'open', 'save', 'select', 'sketch', 'box', 'cylinder', 'chamber', 'store', 'fit', 'grid', 'axes', 'settings']) {
+    for (const id of ['new', 'open', 'save', 'export', 'select', 'sketch', 'box', 'cylinder', 'chamber', 'store', 'fit', 'grid', 'axes', 'settings']) {
       await expect(page.locator(`[data-tool="${id}"]`), id).toBeEnabled();
     }
     // Built, but waiting for something to work on: disabled with the reason as the tooltip.
@@ -55,7 +57,8 @@ test.describe('KashForge workspace', () => {
       await expect(button, id).toBeDisabled();
       await expect(button, id).toHaveAttribute('title', new RegExp(`${reason}$`));
     }
-    const later: [string, number][] = [['export', 6]];
+    // Every tool is built now; any added later is shown disabled with its phase.
+    const later: [string, number][] = [];
     for (const [id, phase] of later) {
       const button = page.locator(`[data-tool="${id}"]`);
       await expect(button, id).toBeDisabled();
@@ -458,6 +461,56 @@ test.describe('KashForge workspace', () => {
     await expect(dialog).toContainText('not connected to Kashroot\u2019s database');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test('exports the project file, exact STEP, and STL and GLB meshes; the project file opens again', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    await page.locator('[data-tool="box"]').click();
+    const form = page.getByRole('form', { name: 'New box' });
+    await form.getByLabel('Length (X)').fill('1000');
+    await form.getByLabel('Width (Y)').fill('1000');
+    await form.getByRole('button', { name: 'Create box' }).click();
+    await expect(page.getByRole('region', { name: 'Measurements' })).toContainText('1 m\u00B3', { timeout: 60_000 });
+
+    await page.locator('[data-tool="export"]').click();
+    const dialog = page.getByRole('dialog', { name: 'Export' });
+    await expect(dialog).toContainText('1 body shown and built');
+    const download = async (title: string) => {
+      const [file] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: `Download ${title}` }).click()]);
+      const path = await file.path();
+      return { name: file.suggestedFilename(), bytes: readFileSync(path!) };
+    };
+
+    const project = await download('KashForge project (.kashforge.json)');
+    expect(project.name).toBe('Untitled-project.kashforge.json');
+    const doc = JSON.parse(project.bytes.toString('utf8'));
+    expect(doc).toMatchObject({ format: 'kashforge', units: 'mm', features: [{ name: 'Box 1', params: { length: 1000, width: 1000, height: 1000 } }] });
+
+    const step = await download('STEP (.step)');
+    expect(step.name).toBe('Untitled-project.step');
+    expect(step.bytes.toString('utf8', 0, 13)).toBe('ISO-10303-21;');
+    expect(step.bytes.toString('utf8')).toContain("'Box 1'");
+
+    const stl = await download('STL (.stl)');
+    // A box is 12 triangles: 84 bytes of header and count, 50 a triangle.
+    expect(stl.bytes.readUInt32LE(80)).toBe(12);
+    expect(stl.bytes.length).toBe(84 + 50 * 12);
+
+    const glb = await download('GLB (.glb)');
+    expect(glb.bytes.toString('ascii', 0, 4)).toBe('glTF');
+    await page.keyboard.press('Escape');
+
+    // The project file opens again: the box comes back after a new, empty project.
+    await page.locator('[data-tool="new"]').click();
+    await expect(page.getByRole('navigation', { name: 'Model tree' }).getByRole('button', { name: 'Box 1', exact: true })).toBeHidden();
+    await page.locator('[data-tool="open"]').click();
+    await page.getByRole('dialog', { name: 'Your projects' }).getByLabel('Open a project file from this device…').setInputFiles({ name: project.name, mimeType: 'application/json', buffer: project.bytes });
+    await expect(page.getByRole('navigation', { name: 'Model tree' }).getByRole('button', { name: 'Box 1', exact: true })).toBeVisible();
+    // A file is not a project in the account: the next save makes a new one.
+    await expect(page.getByTestId('cad-save-status')).toHaveText('Not saved to your account');
     expect(errors).toEqual([]);
   });
 

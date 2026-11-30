@@ -3,9 +3,10 @@
  *
  * - Sends the model's features; if a build is already running, only the
  *   newest request waits, so fast typing never queues stale work.
- * - Measures between bodies only once every build sent before it is done,
- *   so a measurement is always of the shapes the workspace shows. Only the
- *   newest measurement waits; one it replaces resolves to null.
+ * - Measures between bodies, and writes STEP files, only once every build
+ *   sent before is done, so they are always of the shapes the workspace
+ *   shows. One of each waits at most; a newer one replaces it, and the one
+ *   replaced resolves to null.
  * - Watches the worker: a build that runs too long, a download that stalls
  *   or a crash restarts it (up to maxRestarts times), and the new worker
  *   rebuilds everything from the features. The features are the model, so a
@@ -15,7 +16,7 @@
  * without a browser.
  */
 import type { Feature } from '@/features/cad/documents/features';
-import type { BuiltEvent, KernelEvent, KernelRequest, MeasureOutcome } from '@/features/cad/engine/protocol';
+import type { BuiltEvent, ExportOutcome, KernelEvent, KernelRequest, MeasureOutcome } from '@/features/cad/engine/protocol';
 
 export interface WorkerLike {
   postMessage(message: KernelRequest): void;
@@ -55,10 +56,19 @@ export const DEFAULT_STALL_TIMEOUT_MS = 90_000;
 export const DEFAULT_MAX_RESTARTS = 2;
 
 interface MeasureJob {
+  kind: 'measure';
   a: string;
   b: string;
   resolve: (outcome: MeasureOutcome | null) => void;
 }
+
+interface ExportJob {
+  kind: 'export';
+  bodies: { id: string; name: string }[];
+  resolve: (outcome: ExportOutcome | null) => void;
+}
+
+type Job = MeasureJob | ExportJob;
 
 export class KernelClient {
   private worker: WorkerLike | null = null;
@@ -67,8 +77,9 @@ export class KernelClient {
   private inFlight: number | null = null;
   private pending: Feature[] | null = null;
   private latest: Feature[] = [];
-  private waitingMeasure: MeasureJob | null = null;
-  private measuring: (MeasureJob & { id: number }) | null = null;
+  private waiting: { measure: MeasureJob | null; export: ExportJob | null } = { measure: null, export: null };
+  /** The measurement or export the worker is on, one at a time. */
+  private running: { id: number; job: Job } | null = null;
   private buildTimer: TimerId | null = null;
   private stallTimer: TimerId | null = null;
   private disposed = false;
@@ -113,10 +124,34 @@ export class KernelClient {
         resolve(null);
         return;
       }
-      this.waitingMeasure?.resolve(null);
-      this.waitingMeasure = { a, b, resolve };
-      this.flush();
+      this.queue({ kind: 'measure', a, b, resolve });
     });
+  }
+
+  /**
+   * A STEP file of the named bodies as last built, after every build sent
+   * so far. Resolves to null if a newer export replaces it before it starts,
+   * or if the kernel stops for good.
+   */
+  exportStep(bodies: { id: string; name: string }[]): Promise<ExportOutcome | null> {
+    return new Promise((resolve) => {
+      if (this.disposed || this.status.phase === 'failed') {
+        resolve(null);
+        return;
+      }
+      this.queue({ kind: 'export', bodies, resolve });
+    });
+  }
+
+  private queue(job: Job) {
+    if (job.kind === 'measure') {
+      this.waiting.measure?.resolve(null);
+      this.waiting.measure = job;
+    } else {
+      this.waiting.export?.resolve(null);
+      this.waiting.export = job;
+    }
+    this.flush();
   }
 
   /** After a failure: start a fresh worker and rebuild everything. */
@@ -129,13 +164,14 @@ export class KernelClient {
   dispose(): void {
     this.disposed = true;
     this.stopWorker();
-    this.dropMeasures();
+    this.dropJobs();
   }
 
   /** Nothing will answer these any more. */
-  private dropMeasures() {
-    this.waitingMeasure?.resolve(null);
-    this.waitingMeasure = null;
+  private dropJobs() {
+    this.waiting.measure?.resolve(null);
+    this.waiting.export?.resolve(null);
+    this.waiting = { measure: null, export: null };
   }
 
   private setStatus(next: KernelStatus) {
@@ -147,12 +183,13 @@ export class KernelClient {
     this.clearBuildTimer();
     this.clearStallTimer();
     this.inFlight = null;
-    // A measurement the old worker did not answer is asked again of the new one, after it rebuilds.
-    if (this.measuring) {
-      const job: MeasureJob = { a: this.measuring.a, b: this.measuring.b, resolve: this.measuring.resolve };
-      if (this.waitingMeasure) job.resolve(null);
-      else this.waitingMeasure = job;
-      this.measuring = null;
+    // A measurement or export the old worker did not answer is asked again of the new one, after it rebuilds.
+    if (this.running) {
+      const { job } = this.running;
+      this.running = null;
+      if (this.waiting[job.kind]) job.resolve(null);
+      else if (job.kind === 'measure') this.waiting.measure = job;
+      else this.waiting.export = job;
     }
     if (this.worker) {
       this.worker.onmessage = null;
@@ -199,12 +236,14 @@ export class KernelClient {
         this.options.onBuilt(event);
         this.flush();
         return;
-      case 'measured': {
-        const job = this.measuring;
-        if (!job || event.requestId !== job.id) return;
+      case 'measured':
+      case 'exported': {
+        const run = this.running;
+        if (!run || event.requestId !== run.id) return;
         this.clearBuildTimer();
-        this.measuring = null;
-        job.resolve(event.outcome);
+        this.running = null;
+        if (run.job.kind === 'measure' && event.type === 'measured') run.job.resolve(event.outcome);
+        else if (run.job.kind === 'export' && event.type === 'exported') run.job.resolve(event.outcome);
         this.flush();
         return;
       }
@@ -212,9 +251,9 @@ export class KernelClient {
   }
 
   private flush() {
-    if (this.status.phase !== 'ready' || this.inFlight !== null || this.measuring !== null || !this.worker) return;
+    if (this.status.phase !== 'ready' || this.inFlight !== null || this.running !== null || !this.worker) return;
     if (!this.pending) {
-      this.flushMeasure(this.worker);
+      this.flushJob(this.worker);
       return;
     }
     const features = this.pending;
@@ -229,18 +268,17 @@ export class KernelClient {
     );
   }
 
-  /** Builds go first: a measurement is only sent when no build is running or waiting. */
-  private flushMeasure(worker: WorkerLike) {
-    const job = this.waitingMeasure;
+  /** Builds go first: a measurement or export is only sent when no build is running or waiting. Measurements before exports. */
+  private flushJob(worker: WorkerLike) {
+    const job: Job | null = this.waiting.measure ?? this.waiting.export;
     if (!job) return;
-    this.waitingMeasure = null;
+    this.waiting[job.kind] = null;
     const id = ++this.requestId;
-    this.measuring = { ...job, id };
-    worker.postMessage({ type: 'measure', requestId: id, a: job.a, b: job.b });
-    this.buildTimer = this.setTimer(
-      () => this.onCrash(worker, `A measurement took longer than ${Math.round(this.buildTimeoutMs / 1000)} seconds.`),
-      this.buildTimeoutMs,
-    );
+    this.running = { id, job };
+    if (job.kind === 'measure') worker.postMessage({ type: 'measure', requestId: id, a: job.a, b: job.b });
+    else worker.postMessage({ type: 'export-step', requestId: id, bodies: job.bodies });
+    const what = job.kind === 'measure' ? 'A measurement' : 'Writing the STEP file';
+    this.buildTimer = this.setTimer(() => this.onCrash(worker, `${what} took longer than ${Math.round(this.buildTimeoutMs / 1000)} seconds.`), this.buildTimeoutMs);
   }
 
   private onCrash(worker: WorkerLike, message: string) {
@@ -255,7 +293,7 @@ export class KernelClient {
 
   private fail(message: string) {
     this.stopWorker();
-    this.dropMeasures();
+    this.dropJobs();
     this.setStatus({ phase: 'failed', progress: 0, message, restarts: this.status.restarts });
   }
 

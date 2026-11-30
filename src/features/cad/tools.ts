@@ -65,7 +65,7 @@ export const TOOLS: readonly ToolDef[] = [
   { id: 'new', label: 'New', group: 'file', phase: 3, hint: 'Start a new, empty project. Undo brings the old one back.' },
   { id: 'open', label: 'Open', group: 'file', phase: 6, hint: 'Your saved projects, and every earlier version of each.' },
   { id: 'save', label: 'Save', group: 'file', phase: 6, hint: 'Save this project to your Kashroot account. Once saved, changes save themselves a few seconds after you make them.', shortcut: 'Ctrl+S' },
-  { id: 'export', label: 'Export', group: 'file', phase: 6, hint: 'Download as STEP, STL, GLB or Kashroot JSON.' },
+  { id: 'export', label: 'Export', group: 'file', phase: 6, hint: 'Download the project file, exact STEP solids, or an STL or GLB triangle mesh.' },
   { id: 'undo', label: 'Undo', group: 'edit', phase: 3, hint: 'Undo the last change.', shortcut: 'Ctrl+Z' },
   { id: 'redo', label: 'Redo', group: 'edit', phase: 3, hint: 'Redo the change you undid.', shortcut: 'Ctrl+Shift+Z' },
   { id: 'select', label: 'Select', group: 'edit', phase: 1, hint: 'Pick solids and planes in the view or the model tree.', shortcut: 'Esc clears' },
@@ -94,7 +94,7 @@ export const TOOLS: readonly ToolDef[] = [
  * Tools of the current phase that are not built yet. They stay disabled, with
  * their phase, until their code and tests land; then they leave this list.
  */
-export const NOT_BUILT_YET: ReadonlySet<ToolId> = new Set<ToolId>(['export']);
+export const NOT_BUILT_YET: ReadonlySet<ToolId> = new Set<ToolId>([]);
 
 export function isToolAvailable(tool: ToolDef, phase: number = CURRENT_PHASE): boolean {
   return tool.phase < phase || (tool.phase === phase && !NOT_BUILT_YET.has(tool.id));

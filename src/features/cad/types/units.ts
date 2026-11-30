@@ -161,7 +161,8 @@ export function formatAngle(deg: number): string {
 
 /** A volume given in mm³, in the unit a person reads most easily: m³ for rooms, litres for tanks, cm³ for small parts. */
 export function formatVolume(mm3: number): string {
-  const v = Math.abs(mm3);
+  // Measured volumes carry rounding noise: a cube 1 m a side measures a hair under 1e9 mm³ and is still 1 m³.
+  const v = Math.abs(mm3) * (1 + 1e-9);
   if (v >= 1e9) return `${formatNumber(mm3 / 1e9)} m³`;
   if (v >= 1e6) return `${formatNumber(mm3 / 1e6)} L`;
   return `${formatNumber(mm3 / 1e3)} cm³`;
@@ -169,6 +170,6 @@ export function formatVolume(mm3: number): string {
 
 /** An area given in mm², in m² from one square metre up and in cm² below. */
 export function formatArea(mm2: number): string {
-  if (Math.abs(mm2) >= 1e6) return `${formatNumber(mm2 / 1e6)} m²`;
+  if (Math.abs(mm2) * (1 + 1e-9) >= 1e6) return `${formatNumber(mm2 / 1e6)} m²`;
   return `${formatNumber(mm2 / 1e2)} cm²`;
 }

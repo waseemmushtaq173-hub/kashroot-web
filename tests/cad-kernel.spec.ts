@@ -593,3 +593,43 @@ test.describe('cold stores on real OpenCASCADE geometry', () => {
     evaluator.dispose();
   });
 });
+
+test.describe('STEP export from the exact OpenCASCADE shapes', () => {
+  test('writes every body by name in millimetres, and reads back to the same volume', async () => {
+    const evaluator = new Evaluator(kernel);
+    const model: Feature[] = [
+      box('b', 1000, 2000, 3000),
+      { id: 's', name: 's', visible: true, type: 'sketch', params: { plane: 'XZ', offset: 0, profile: 'rectangle', u: 100, v: 0, width: 100, height: 300, cornerRadius: 0 } },
+      { id: 'r', name: 'r', visible: true, type: 'revolve', params: { target: 's', axis: 'v', angle: 360 } },
+      { id: 'c', name: 'c', visible: true, type: 'chamber', params: { ...CHAMBER_DEFAULTS, x: 20_000 } },
+      { id: 'st', name: 'st', visible: true, type: 'store', params: { ...STORE_DEFAULTS, x: 40_000 } as StoreParams },
+    ];
+    const built = Object.fromEntries(evaluator.build(model).results.map((x) => [x.id, x]));
+    const out = await evaluator.exportStep([
+      { id: 'b', name: 'Box 1' },
+      { id: 'r', name: 'Revolve 1' },
+      { id: 'c', name: 'Chamber 1' },
+      { id: 'st', name: 'Cold store 1' },
+    ]);
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.bodies).toBe(4);
+    const text = new TextDecoder().decode(out.bytes);
+    expect(text.startsWith('ISO-10303-21;')).toBe(true);
+    expect(text).toMatch(/MANIFOLD_SOLID_BREP/);
+    expect(text).toMatch(/SI_UNIT\(\.MILLI\.,\.METRE\.\)/);
+    for (const name of ['Box 1', 'Revolve 1', 'Chamber 1', 'Cold store 1']) expect(text).toContain(`'${name}'`);
+    // Read back by OpenCASCADE's STEP reader: exactly the volume that was built.
+    const back = (await kernel.replicad.importSTEP(new Blob([out.bytes]))) as Shape3D;
+    const expected = ['b', 'r', 'c', 'st'].reduce((sum, id) => sum + ok(built[id]).volumeMm3, 0);
+    expect(Math.abs(kernel.replicad.measureVolume(back) / expected - 1)).toBeLessThan(1e-9);
+    back.delete();
+    evaluator.dispose();
+  });
+
+  test('nothing built: says so', async () => {
+    const evaluator = new Evaluator(kernel);
+    expect(await evaluator.exportStep([{ id: 'none', name: 'x' }])).toEqual({ ok: false, message: 'Nothing is built to export yet.' });
+    evaluator.dispose();
+  });
+});

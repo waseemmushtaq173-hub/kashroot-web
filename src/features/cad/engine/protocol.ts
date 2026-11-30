@@ -46,7 +46,23 @@ export interface MeasureRequest {
   b: string;
 }
 
-export type KernelRequest = BuildRequest | MeasureRequest;
+/** Write the named bodies as one STEP file: their exact OpenCASCADE shapes, in millimetres. */
+export interface ExportStepRequest {
+  type: 'export-step';
+  requestId: number;
+  bodies: { id: string; name: string }[];
+}
+
+export type KernelRequest = BuildRequest | MeasureRequest | ExportStepRequest;
+
+export type ExportOutcome = { ok: true; bytes: ArrayBuffer; bodies: number } | { ok: false; message: string };
+
+export interface ExportedEvent {
+  type: 'exported';
+  requestId: number;
+  outcome: ExportOutcome;
+  ms: number;
+}
 
 /**
  * How two bodies sit: apart (a clearance), touching (no gap, no shared
@@ -98,7 +114,8 @@ export type KernelEvent =
   | { type: 'ready'; loadMs: number; wasmUrl: string | null }
   | { type: 'init-error'; message: string }
   | BuiltEvent
-  | MeasuredEvent;
+  | MeasuredEvent
+  | ExportedEvent;
 
 /** Every buffer in a set of results, for postMessage's transfer list. */
 export function transferablesOf(results: readonly FeatureResult[]): ArrayBuffer[] {

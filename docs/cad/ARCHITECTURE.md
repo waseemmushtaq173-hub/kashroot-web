@@ -65,6 +65,17 @@ In the app, `persistence/projects.ts` talks to those tables and functions throug
 
 **Before saving works on the live site:** run the migration (or the updated `RUN_THIS_ONCE.sql`) in Supabase. Until then KashForge says saving is not set up yet.
 
+## Exports
+
+Export downloads files made in the page; nothing is uploaded. Hidden bodies and ones that failed to build are left out.
+
+| File | What it is | Made by |
+| --- | --- | --- |
+| `.kashforge.json` | The whole model, exactly: every feature and value. Opens again in KashForge (Open → "Open a project file from this device"), as a new, unsaved project. | `serializeDocument` |
+| `.step` | Exact solids (AP214, millimetres), each body named. Chambers and stores give their panels; bins, racking and cooling units are drawn, not modelled, so they are not in it. Tested by reading it back with OpenCASCADE's STEP reader: the same volume, to a part in a billion. | OCCT `STEPCAFControl_Writer` in the worker, queued behind builds like Measure |
+| `.stl` | A binary triangle mesh of the solids, millimetres. Not exact CAD data. | `exporters/stl.ts` from the view's meshes |
+| `.glb` | A triangle mesh of what the view shows, with colours, bins and racking, in metres with Y up. Not exact CAD data. | three.js `GLTFExporter` |
+
 ## Project file
 
 `documents/document.ts` defines the native file: `format: "kashforge"`, `schemaVersion: 1`, the project name, units (`mm`), up axis (`Z`), timestamps and the feature list. Each feature has an id, name, visibility, an optional material reference, its type and its parameters. Loading parses the JSON, refuses other formats and newer schema versions with a reason, runs `MIGRATIONS` step by step for older ones, checks everything against the schema, and checks the dependency graph. Saving it to an account and opening it are phase 6. The format and the load path are built and tested now.
@@ -101,7 +112,8 @@ In the app, `persistence/projects.ts` talks to those tables and functions throug
 | `engine/` | Message protocol, evaluator, geometry helpers, `KernelClient`, mesh cache, `KernelProvider` | Phase 2 |
 | `workers/` | The geometry worker | Phase 2 |
 | `modules/coldstore/` | The chamber's layout of bins (via `lib/coldLayout.ts`), and chamber and store figures with formulas | Phase 5 |
-| `exporters/` | STEP, STL, GLB and native JSON | Phase 6 |
+| `persistence/` | Saving to the account: the data layer (`projects.ts`) and `CloudProvider` | Phase 6 |
+| `exporters/` | STL writer, GLB export, downloads (STEP is written in the worker) | Phase 6 |
 
 ## Phases
 
@@ -113,8 +125,8 @@ In the app, `persistence/projects.ts` talks to those tables and functions throug
 | 3 | Project file, dependency graph, undo and redo; Union, Cut, Intersect, Shell, Move | Done |
 | 4 | Sketches, extrude, revolve, fillet and chamfer, measuring clearances | Done |
 | 5 | Cold-store designer: the chamber with panels, door, bins or racked cartons, cooling units, see-through view and figures; the cold store with its building, passage and chambers arranged by the booking site's rules | Done |
-| 6 | Saving to the account, autosave and versions (done); exports (next) | In progress |
-| 7 | Hardening, performance, beta | Planned |
+| 6 | Saving to the account, autosave and versions; exports: project file, exact STEP, STL and GLB meshes | Done |
+| 7 | Hardening, performance, beta | Next |
 
 ## Decisions by the owner
 
@@ -134,12 +146,13 @@ In the app, `persistence/projects.ts` talks to those tables and functions throug
 | --- | --- | --- |
 | `tests/cad-units.spec.ts` | Length parsing and formatting, volumes, areas | Nothing |
 | `tests/cad-model.spec.ts` | Grid, datums, camera maths, tool phases, features, store | Nothing |
-| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), sketch areas, extrude on every plane and direction, full and partial revolve, fillet and chamfer volumes against closed-form answers (including inside corners), edge rules, distances, closest points and touching, overlapping or inside, meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
+| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), sketch areas, extrude on every plane and direction, full and partial revolve, fillet and chamfer volumes against closed-form answers (including inside corners), edge rules, the STEP round trip, distances, closest points and touching, overlapping or inside, meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
 | `tests/cad-client.spec.ts` | `KernelClient` with a fake worker: merged edits, timeouts, stalls, crashes, restart limit, Retry; measurements wait for builds, replace each other, survive a restart | Nothing |
 | `tests/cad-document.spec.ts` | The dependency graph rules; the project file: round trip, refusals, migrations | Nothing |
 | `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store, sketch drafts, the Measure tool's picks and stale answers | Nothing |
 | `tests/cad-chamber.spec.ts` | Chamber limits and checks, its boxes, the layout worked out by hand against coldLayout's rules (bins, and cartons on racked places), figures and formulas, tonnes only from entered kg | Nothing |
 | `tests/cad-store.spec.ts` | Store limits and checks, where arrangeStore stands each chamber (worked out by hand), turns, what does not fit, figures | Nothing |
+| `tests/cad-exports.spec.ts` | The STL layout byte for byte, file names | Nothing |
 | `tests/cad-projects.spec.ts` | Saving without a network: what is sent, every refusal in words, unsaved-change rules | Nothing |
 | `supabase/tests/99i_kashforge_projects.sql` | The tables' rules in Postgres: own rows only, server-side saves, stale saves refused, versions kept and pruned | Postgres 16 (`supabase/tests/run.sh`) |
 | `tests/cad-sketch.spec.ts` | Sketch planes, outline checks (corner radius, crossing or flat polygons), the revolve axis check, switching outline kind, input-kind rules | Nothing |
