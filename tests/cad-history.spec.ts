@@ -384,3 +384,16 @@ test('a cold store is placed past the model, its sides are a choice, and operati
   store.getState().startDraft('shell', { target: id });
   expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'Shell 1 cannot take Cold store 1: a chamber or cold store is changed only in its own panel.' });
 });
+
+test('changing what a chamber stores is one undoable step that brings that kind’s example sizes', () => {
+  const store = createCadStore();
+  store.getState().startDraft('chamber');
+  store.getState().setDraftParam('storage', 'cartons');
+  expect(store.getState().draft?.params).toMatchObject({ storage: 'cartons', binL: 500, placeL: 1200, base: 150 });
+  const r = store.getState().commitDraft();
+  const id = r.ok ? r.id : '';
+  expect(store.getState().updateFeatureParam(id, 'storage', 'bins')).toEqual({ ok: true, id });
+  expect(store.getState().features[0].params).toMatchObject({ storage: 'bins', binL: 1200, binH: 800 });
+  store.getState().undo();
+  expect(store.getState().features[0].params).toMatchObject({ storage: 'cartons', binL: 500 });
+});

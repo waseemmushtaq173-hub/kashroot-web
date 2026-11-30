@@ -7,10 +7,10 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { CHAMBER_DEFAULTS, chamberBoxes, chamberProblem, coolerBoxes, panelVolumeMm3, type ChamberParams } from '@/features/cad/documents/chamber';
+import { CHAMBER_DEFAULTS, chamberBoxes, chamberProblem, coolerBoxes, panelVolumeMm3, STORAGE_EXAMPLES, switchStorage, type ChamberParams } from '@/features/cad/documents/chamber';
 import { validateParams, type Feature } from '@/features/cad/documents/features';
 import { validateGraph } from '@/features/cad/documents/graph';
-import { chamberFigures, chamberLayout, chamberSize } from '@/features/cad/modules/coldstore/layout';
+import { cartonGrid, chamberFigures, chamberLayout, chamberSize } from '@/features/cad/modules/coldstore/layout';
 import { planChamber } from '@/lib/coldLayout';
 
 const chamber = (over: Partial<ChamberParams> = {}): ChamberParams => ({ ...CHAMBER_DEFAULTS, ...over });
@@ -21,8 +21,12 @@ test.describe('limits and checks', () => {
   });
 
   test('a value out of range names the field and its range', () => {
-    expect(validateParams('chamber', chamber({ binL: 150 }))).toEqual({ ok: false, error: 'Bin length must be between 200 mm and 2,000 mm.' });
-    expect(validateParams('chamber', chamber({ stackHigh: 2.5 }))).toEqual({ ok: false, error: 'Bins in a stack must be a whole number between 0 and 100.' });
+    expect(validateParams('chamber', chamber({ binL: 50 }))).toEqual({ ok: false, error: 'Bin length must be between 100 mm and 2,000 mm.' });
+    // A carton may be 150 mm long; a bin or crate, its own base, may not.
+    expect(validateParams('chamber', chamber({ binL: 150 }))).toEqual({ ok: false, error: 'A bin or crate must be at least 200 mm long and wide.' });
+    expect(validateParams('chamber', chamber({ storage: 'cartons', binL: 150 })).ok).toBe(true);
+    expect(validateParams('chamber', chamber({ stackHigh: 2.5 }))).toEqual({ ok: false, error: 'Bins in a stack must be a whole number between 0 and 5,000.' });
+    expect(validateParams('chamber', { ...chamber(), storage: 'sacks' })).toEqual({ ok: false, error: 'Choose one of the listed options.' });
     expect(validateParams('chamber', chamber({ kgPerBin: 2000 }))).toEqual({ ok: false, error: 'Kg in one bin must be between 0 kg and 1,500 kg.' });
     expect(validateParams('chamber', { ...chamber(), colour: 1 }).ok).toBe(false);
   });
@@ -132,4 +136,48 @@ test('operations never take a chamber', () => {
   const box: Feature = { id: 'b', name: 'Box 1', visible: true, type: 'box', params: { length: 1, width: 1, height: 1, x: 0, y: 0, z: 0 } };
   const cut: Feature = { id: 'k', name: 'Cut 1', visible: true, type: 'boolean', params: { op: 'cut', target: 'c', tools: ['b'] } };
   expect(validateGraph([room, box, cut])).toEqual({ ok: false, error: 'Cut 1 cannot take Chamber 1: a chamber or cold store is changed only in its own panel.' });
+});
+
+test.describe('cartons on racked places', () => {
+  const cartons = (over: Partial<ChamberParams> = {}) => chamber({ storage: 'cartons', ...STORAGE_EXAMPLES.cartons, ...over });
+
+  test('switching what is stored brings that kind’s example sizes; the room stays', () => {
+    const p = switchStorage(chamber({ length: 14_000 }), 'cartons');
+    expect(p).toMatchObject({ storage: 'cartons', binL: 500, binW: 300, binH: 300, placeL: 1200, placeW: 1000, base: 150, length: 14_000 });
+    expect(switchStorage(p, 'cartons')).toBe(p);
+    expect(switchStorage(p, 'bins')).toMatchObject({ storage: 'bins', binL: 1200, binW: 1000, binH: 800 });
+  });
+
+  test('cartons lie turned when that fits more, as coldLayout counts them', () => {
+    // 500 × 300 cartons on a 1,200 × 1,000 place: 2 × 3 = 6 as they come, 4 × 2 = 8 turned.
+    expect(cartonGrid({ l: 1200, w: 1000 }, { l: 500, w: 300 })).toEqual({ alongL: 4, alongW: 2, sizeL: 300, sizeW: 500 });
+    // When both ways fit as many, they stay as they come.
+    expect(cartonGrid({ l: 1000, w: 1000 }, { l: 500, w: 250 })).toEqual({ alongL: 2, alongW: 4, sizeL: 500, sizeW: 250 });
+  });
+
+  test('the example: 32 places of 8 a layer × 17 layers, 4,352 cartons', () => {
+    const layout = chamberLayout(cartons());
+    // 6 m − 0.6 m air gap − 0.15 m base = 5.25 m, ÷ 0.3 m = 17.5: 17 layers. The places stand as the bins did.
+    expect(layout.problems).toEqual([]);
+    expect({ rows: layout.plan.rows, cols: layout.plan.cols, perLayer: layout.plan.perLayer, layers: layout.layers }).toEqual({ rows: 8, cols: 4, perLayer: 8, layers: 17 });
+    expect(layout.bins).toBe(32 * 136);
+    expect(layout.racked).toBe(true);
+    // The place stands 1.0 m across and 1.2 m deep, so the cartons lie 2 across (500 mm) and 4 deep (300 mm).
+    expect(layout.place).toEqual([1000, 1200]);
+    expect(layout.grid).toEqual([2, 4]);
+    expect(layout.bin).toEqual([500, 300, 300]);
+    expect(layout.gridOffset).toEqual([0, 0]);
+    expect(layout.stackTop).toBe(100 + 150 + 17 * 300);
+  });
+
+  test('figures say cartons and places, and a set count leaves a part-full top layer', () => {
+    const f = Object.fromEntries(chamberFigures(cartons({ kgPerBin: 20 }), chamberLayout(cartons({ kgPerBin: 20 }))).map((x) => [x.label, x]));
+    expect(f.Places).toMatchObject({ value: '32', formula: '8 rows from the door × 4 places (2 left of the walkway and 2 right)' });
+    expect(f['Cartons on a place']).toMatchObject({ value: '8 a layer × 17 layers' });
+    expect(f.Cartons).toMatchObject({ value: '4,352', formula: '32 places × 136' });
+    expect(f['Weight stored']).toMatchObject({ value: '87 t', formula: '4,352 cartons × 20 kg' });
+    const counted = chamberLayout(cartons({ stackHigh: 100 }));
+    expect(counted.layers).toBe(13);
+    expect(chamberFigures(cartons({ stackHigh: 100 }), counted).find((x) => x.label === 'Cartons on a place')?.value).toBe('8 a layer, 13 layers (4 on top)');
+  });
 });

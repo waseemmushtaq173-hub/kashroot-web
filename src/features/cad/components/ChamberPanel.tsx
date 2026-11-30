@@ -3,8 +3,8 @@
 import { useMemo, type ReactNode } from 'react';
 
 import { AmountInput, LengthInput } from '@/features/cad/components/LengthInput';
-import { CHAMBER_FIELDS, CHAMBER_GROUP_LABELS, type ChamberField, type ChamberGroup, type ChamberParams } from '@/features/cad/documents/chamber';
-import { arrangeChambers, storeChamber, STORE_CHAMBER_FIELDS, STORE_FIELDS, STORE_GROUP_LABELS, STORE_SIDE_LABELS, STORE_SIDES, type StoreParams, type StoreSides } from '@/features/cad/documents/store';
+import { CHAMBER_FIELDS, CHAMBER_GROUP_LABELS, STORAGE_LABELS, STORAGES, type ChamberField, type ChamberGroup, type ChamberParams } from '@/features/cad/documents/chamber';
+import { arrangeChambers, storeChamber, STORE_CHAMBER_FIELDS, STORE_FIELDS, STORE_GROUP_LABELS, STORE_SIDE_LABELS, STORE_SIDES, type StoreParams } from '@/features/cad/documents/store';
 import { chamberFigures, chamberLayout, storeFigures, type Figure } from '@/features/cad/modules/coldstore/layout';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { cx } from '@/features/cad/utils/cx';
@@ -19,14 +19,35 @@ interface FieldProps {
   idPrefix: string;
   params: Record<string, number | string>;
   onChange: (key: string, value: number) => void;
+  /** A choice from a list: what is stored, or which sides of the passage. */
+  onChoice: (key: string, value: string) => void;
   onValidityChange?: (key: string, valid: boolean) => void;
+}
+
+const SELECT = 'block w-full rounded-md border border-forest-line bg-white px-2.5 py-1.5 text-sm text-ink focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20';
+
+function Choice({ id, label, value, options, onChange }: { id: string; label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-xs font-medium text-ink">
+        {label}
+      </label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className={SELECT}>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
 
 /** One number field of a chamber or store: a length, a count or a weight. */
 function NumberField({ f, idPrefix, params, onChange, onValidityChange }: FieldProps & { f: Field }) {
   const common = {
     id: `${idPrefix}-${f.key}`,
-    label: f.label,
+    label: params.storage === 'cartons' && f.cartonLabel ? f.cartonLabel : f.label,
     hint: f.hint,
     onCommit: (v: number) => onChange(f.key, v),
     onValidityChange: (valid: boolean) => onValidityChange?.(f.key, valid),
@@ -42,11 +63,26 @@ function Group({ legend, fields, children, ...rest }: FieldProps & { legend: str
   return (
     <fieldset className="space-y-2.5">
       <Legend>{legend}</Legend>
-      {fields.map((f) => (
-        <NumberField key={f.key} f={f} {...rest} />
-      ))}
       {children}
+      {fields
+        .filter((f) => !f.only || f.only === rest.params.storage)
+        .map((f) => (
+          <NumberField key={f.key} f={f} {...rest} />
+        ))}
     </fieldset>
+  );
+}
+
+/** What the chamber holds: bins or crates on the floor, or cartons on racked places. */
+function StorageChoice({ idPrefix, params, onChoice }: Pick<FieldProps, 'idPrefix' | 'params' | 'onChoice'>) {
+  return (
+    <Choice
+      id={`${idPrefix}-storage`}
+      label="Stored as"
+      value={String(params.storage)}
+      options={STORAGES.map((s) => ({ value: s, label: STORAGE_LABELS[s] }))}
+      onChange={(v) => onChoice('storage', v)}
+    />
   );
 }
 
@@ -57,42 +93,35 @@ export function ChamberFields(props: FieldProps & { params: ChamberParams }) {
   return (
     <div className="space-y-4">
       {CHAMBER_GROUPS.map((group) => (
-        <Group key={group} legend={CHAMBER_GROUP_LABELS[group]} fields={CHAMBER_FIELDS.filter((f) => f.group === group)} {...props} />
+        <Group key={group} legend={CHAMBER_GROUP_LABELS[group]} fields={CHAMBER_FIELDS.filter((f) => f.group === group)} {...props}>
+          {group === 'bins' && <StorageChoice {...props} />}
+        </Group>
       ))}
     </div>
   );
 }
 
 /** A store's building, entrance and chambers, then the settings every chamber shares. */
-export function StoreFields({ onSides, ...props }: FieldProps & { params: StoreParams; onSides: (sides: StoreSides) => void }) {
-  const id = `${props.idPrefix}-sides`;
+export function StoreFields(props: FieldProps & { params: StoreParams }) {
   return (
     <div className="space-y-4">
       {(['building', 'entrance', 'chambers'] as const).map((group) => (
         <Group key={group} legend={STORE_GROUP_LABELS[group]} fields={STORE_FIELDS.filter((f) => f.group === group)} {...props}>
           {group === 'chambers' && (
-            <div className="space-y-1">
-              <label htmlFor={id} className="block text-xs font-medium text-ink">
-                Where they stand
-              </label>
-              <select
-                id={id}
-                value={props.params.sides}
-                onChange={(e) => onSides(e.target.value as StoreSides)}
-                className="block w-full rounded-md border border-forest-line bg-white px-2.5 py-1.5 text-sm text-ink focus:border-forest focus:outline-none focus:ring-2 focus:ring-forest/20"
-              >
-                {STORE_SIDES.map((s) => (
-                  <option key={s} value={s}>
-                    {STORE_SIDE_LABELS[s]}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <Choice
+              id={`${props.idPrefix}-sides`}
+              label="Where they stand"
+              value={props.params.sides}
+              options={STORE_SIDES.map((s) => ({ value: s, label: STORE_SIDE_LABELS[s] }))}
+              onChange={(v) => props.onChoice('sides', v)}
+            />
           )}
         </Group>
       ))}
       {CHAMBER_GROUPS.filter((g) => g !== 'position').map((group) => (
-        <Group key={group} legend={`Each chamber: ${CHAMBER_GROUP_LABELS[group].toLowerCase()}`} fields={STORE_CHAMBER_FIELDS.filter((f) => f.group === group)} {...props} />
+        <Group key={group} legend={`Each chamber: ${CHAMBER_GROUP_LABELS[group].toLowerCase()}`} fields={STORE_CHAMBER_FIELDS.filter((f) => f.group === group)} {...props}>
+          {group === 'bins' && <StorageChoice {...props} />}
+        </Group>
       ))}
       <Group
         legend={CHAMBER_GROUP_LABELS.position}
