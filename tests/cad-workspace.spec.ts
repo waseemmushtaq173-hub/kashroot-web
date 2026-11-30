@@ -50,12 +50,12 @@ test.describe('KashForge workspace', () => {
       await expect(page.locator(`[data-tool="${id}"]`), id).toBeEnabled();
     }
     // Built, but waiting for something to work on: disabled with the reason as the tooltip.
-    for (const [id, reason] of [['undo', 'Nothing to undo.'], ['redo', 'Nothing to redo.'], ['cut', 'Needs two solids.'], ['shell', 'Needs a solid.'], ['move', 'Needs a solid.'], ['extrude', 'Needs a sketch.'], ['revolve', 'Needs a sketch.']]) {
+    for (const [id, reason] of [['undo', 'Nothing to undo.'], ['redo', 'Nothing to redo.'], ['cut', 'Needs two solids.'], ['shell', 'Needs a solid.'], ['move', 'Needs a solid.'], ['extrude', 'Needs a sketch.'], ['revolve', 'Needs a sketch.'], ['measure', 'Needs two bodies to measure between.']]) {
       const button = page.locator(`[data-tool="${id}"]`);
       await expect(button, id).toBeDisabled();
       await expect(button, id).toHaveAttribute('title', new RegExp(`${reason}$`));
     }
-    const later: [string, number][] = [['measure', 4], ['open', 6], ['save', 6], ['export', 6]];
+    const later: [string, number][] = [['open', 6], ['save', 6], ['export', 6]];
     for (const [id, phase] of later) {
       const button = page.locator(`[data-tool="${id}"]`);
       await expect(button, id).toBeDisabled();
@@ -286,6 +286,56 @@ test.describe('KashForge workspace', () => {
     await page.locator('[data-tool="undo"]').click();
     await expect(properties.getByText(/too big for these edges/)).toBeHidden({ timeout: 30_000 });
     await expect(properties.getByLabel('Radius')).toHaveValue('500');
+    expect(errors).toEqual([]);
+  });
+
+  test('measures the clearance between two solids on their exact shapes, and says when they overlap', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    const tree = page.getByRole('navigation', { name: 'Model tree' });
+    const properties = page.getByRole('complementary', { name: 'Properties' });
+    const clearance = page.getByRole('region', { name: 'Clearance' });
+    const addBox = async (x: string) => {
+      await page.locator('[data-tool="box"]').click();
+      const form = page.getByRole('form', { name: 'New box' });
+      await form.getByLabel('Length (X)').fill('1000');
+      await form.getByLabel('Width (Y)').fill('1000');
+      await form.getByLabel('Corner X').fill(x);
+      await form.getByRole('button', { name: 'Create box' }).click();
+    };
+    await addBox('0');
+    await expect(page.locator('[data-tool="measure"]')).toBeDisabled();
+    await addBox('2500');
+
+    // A rack 1.5 m from a wall.
+    await page.locator('[data-tool="measure"]').click();
+    await expect(properties.getByLabel('From')).toHaveValue(/f-/);
+    await expect(clearance).toContainText('1,500 mm', { timeout: 30_000 });
+    await expect(clearance).toContainText('Along X1,500 mm');
+    await expect(page.locator('[data-tool="measure"]')).toHaveAttribute('aria-pressed', 'true');
+
+    // Move it: Done, edit, measure again.
+    await properties.getByRole('button', { name: 'Done' }).click();
+    await tree.getByRole('button', { name: 'Box 2', exact: true }).click();
+    const cornerX = properties.getByLabel('Corner X');
+    await cornerX.fill('3000');
+    await cornerX.press('Enter');
+    await page.locator('[data-tool="measure"]').click();
+    await expect(clearance).toContainText('2,000 mm', { timeout: 30_000 });
+
+    // Undo keeps the tool open and measures the restored shape; too close becomes an overlap.
+    await page.locator('[data-tool="undo"]').click();
+    await expect(clearance).toContainText('1,500 mm', { timeout: 30_000 });
+    await properties.getByRole('button', { name: 'Done' }).click();
+    await tree.getByRole('button', { name: 'Box 2', exact: true }).click();
+    await properties.getByLabel('Corner X').fill('500');
+    await properties.getByLabel('Corner X').press('Enter');
+    await page.locator('[data-tool="measure"]').click();
+    await expect(clearance).toContainText('Box 2 and Box 1 overlap', { timeout: 30_000 }); // Box 2 was selected, so it is "From"
+    await expect(clearance).toContainText('They share 500 L');
+    await page.keyboard.press('Escape');
+    await expect(clearance).toBeHidden();
     expect(errors).toEqual([]);
   });
 

@@ -52,6 +52,7 @@ function useShortcuts() {
           if (s.licencesOpen) s.setLicencesOpen(false);
           else if (s.settingsOpen) s.setSettingsOpen(false);
           else if (s.draft) s.cancelDraft();
+          else if (s.measure) s.closeMeasure();
           else s.select(null);
           break;
         case 'f':

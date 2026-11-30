@@ -9,6 +9,7 @@ import { CameraRig } from '@/features/cad/viewport/CameraRig';
 import { CursorTracker } from '@/features/cad/viewport/CursorTracker';
 import { DatumPlanes } from '@/features/cad/viewport/DatumPlanes';
 import { FeatureMeshes } from '@/features/cad/viewport/FeatureMeshes';
+import { MeasureMarker } from '@/features/cad/viewport/MeasureMarker';
 import { OriginAxes } from '@/features/cad/viewport/OriginAxes';
 import { SceneGrid } from '@/features/cad/viewport/SceneGrid';
 import { CLICK_TOLERANCE_PX, FIT_ROOT_NAME, VIEWPORT_COLORS } from '@/features/cad/viewport/theme';
@@ -58,6 +59,7 @@ export default function Viewport() {
             <DatumPlanes />
             <FeatureMeshes />
           </group>
+          <MeasureMarker />
           <OrbitControls makeDefault enableDamping={false} zoomToCursor screenSpacePanning />
           <CameraRig />
           <CursorTracker />

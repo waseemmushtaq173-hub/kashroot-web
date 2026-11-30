@@ -476,3 +476,60 @@ test.describe('fillet and chamfer on real OpenCASCADE geometry', () => {
     evaluator.dispose();
   });
 });
+
+test.describe('measuring between bodies with OpenCASCADE', () => {
+  const evaluator = () => new Evaluator(kernel);
+  const sketchXY = (id: string, z: number): Feature => ({
+    id, name: id, visible: true, type: 'sketch', params: { plane: 'XY', offset: z, profile: 'rectangle', u: 0, v: 0, width: 1000, height: 1000, cornerRadius: 0 },
+  });
+
+  test('a gap is the shortest distance, with the two closest points', () => {
+    const e = evaluator();
+    e.build([box('a', 1000, 1000, 1000), box('b', 1000, 1000, 1000, 2500), box('c', 700, 600, 1000, 1300, 1400), cylinder('d', 500, 1000, 3000)]);
+    const ab = e.measure('a', 'b');
+    expect(ab).toMatchObject({ ok: true, contact: 'apart', distanceMm: 1500, overlapMm3: 0, inner: null });
+    if (ab.ok) expect(ab.pointB[0] - ab.pointA[0]).toBeCloseTo(1500, 9);
+    // Corner to corner, diagonally: √(300² + 400²) = 500.
+    expect(e.measure('a', 'c')).toMatchObject({ ok: true, contact: 'apart', pointA: [1000, 1000, expect.any(Number)] });
+    const ac = e.measure('a', 'c');
+    if (ac.ok) expect(ac.distanceMm).toBeCloseTo(500, 9);
+    // A box face to a curved cylinder side.
+    const ad = e.measure('a', 'd');
+    if (ad.ok) expect(ad.distanceMm).toBeCloseTo(1500, 9);
+    e.dispose();
+  });
+
+  test('touching, overlapping and inside are told apart by the shared volume', () => {
+    const e = evaluator();
+    e.build([
+      box('a', 1000, 1000, 1000), box('touch', 1000, 1000, 1000, 1000),
+      box('half', 1000, 1000, 1000, 500), box('inner', 600, 600, 600, 200, 200, 200),
+    ]);
+    expect(e.measure('a', 'touch')).toMatchObject({ ok: true, contact: 'touching', distanceMm: 0, overlapMm3: 0 });
+    const half = e.measure('a', 'half');
+    expect(half).toMatchObject({ ok: true, contact: 'overlapping', distanceMm: 0 });
+    if (half.ok) expect(half.overlapMm3!).toBeCloseTo(0.5e9, 0);
+    expect(e.measure('a', 'inner')).toMatchObject({ ok: true, contact: 'inside', inner: 'b' });
+    expect(e.measure('inner', 'a')).toMatchObject({ ok: true, contact: 'inside', inner: 'a' });
+    e.dispose();
+  });
+
+  test('sketches are measured too, without an overlap volume; bad requests say why', () => {
+    const e = evaluator();
+    e.build([sketchXY('s', 0), box('b', 1000, 1000, 500, -500, -500, 300)]);
+    const sb = e.measure('s', 'b');
+    expect(sb).toMatchObject({ ok: true, contact: 'apart', overlapMm3: null });
+    if (sb.ok) expect(sb.distanceMm).toBeCloseTo(300, 9);
+    expect(e.measure('b', 'b')).toEqual({ ok: false, a: 'b', b: 'b', message: 'Pick two different bodies.' });
+    expect(e.measure('b', 'gone')).toEqual({ ok: false, a: 'b', b: 'gone', message: 'Both need to be built before they can be measured.' });
+    e.dispose();
+  });
+
+  test('a measurement carries the keys of the shapes it measured', () => {
+    const e = evaluator();
+    const built = e.build([box('a', 1000, 1000, 1000), box('b', 1000, 1000, 1000, 2000)]).results;
+    const r = e.measure('a', 'b');
+    expect(r.ok && [r.keyA, r.keyB]).toEqual(built.map((x) => x.key));
+    e.dispose();
+  });
+});

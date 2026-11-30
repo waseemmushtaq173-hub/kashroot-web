@@ -10,11 +10,11 @@ import opencascade from 'replicad-opencascadejs';
 
 import { describeKernelError } from '@/features/cad/engine/errors';
 import { Evaluator } from '@/features/cad/engine/evaluator';
-import { WASM_BYTES, transferablesOf, type BuildRequest, type KernelEvent } from '@/features/cad/engine/protocol';
+import { WASM_BYTES, transferablesOf, type BuildRequest, type KernelEvent, type KernelRequest, type MeasureRequest } from '@/features/cad/engine/protocol';
 
 interface WorkerScope {
   postMessage(message: KernelEvent, transfer?: Transferable[]): void;
-  addEventListener(type: 'message', listener: (event: MessageEvent<BuildRequest>) => void): void;
+  addEventListener(type: 'message', listener: (event: MessageEvent<KernelRequest>) => void): void;
 }
 
 const scope = self as unknown as WorkerScope;
@@ -32,6 +32,15 @@ function handle(request: BuildRequest) {
   const started = performance.now();
   const out = evaluator.build(request.features);
   post({ type: 'built', requestId: request.requestId, ...out, ms: Math.round(performance.now() - started) }, transferablesOf(out.results));
+}
+
+/** Measuring uses the shapes of the last build. The client sends it only once that build is done. */
+function measure(request: MeasureRequest) {
+  const started = performance.now();
+  const outcome = evaluator
+    ? evaluator.measure(request.a, request.b)
+    : { ok: false as const, a: request.a, b: request.b, message: 'The geometry kernel is still loading.' };
+  post({ type: 'measured', requestId: request.requestId, outcome, ms: Math.round(performance.now() - started) });
 }
 
 /**
@@ -94,6 +103,7 @@ async function load() {
 
 scope.addEventListener('message', (event) => {
   if (event.data?.type === 'build') handle(event.data);
+  else if (event.data?.type === 'measure') measure(event.data);
 });
 
 void load();

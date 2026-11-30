@@ -35,9 +35,9 @@ import {
   type SketchProfile,
 } from '@/features/cad/documents/features';
 import { convertProfile } from '@/features/cad/documents/sketch';
-import { bodyIds, consumersOf, downstreamOf, validateGraph } from '@/features/cad/documents/graph';
+import { bodyIds, consumersOf, downstreamOf, shownBodyIds, validateGraph } from '@/features/cad/documents/graph';
 import type { KernelStatus } from '@/features/cad/engine/KernelClient';
-import type { Bounds, KernelErrorCode } from '@/features/cad/engine/protocol';
+import type { Bounds, KernelErrorCode, MeasureOutcome } from '@/features/cad/engine/protocol';
 import type { ToolId } from '@/features/cad/tools';
 import type { ViewPreset } from '@/features/cad/utils/camera';
 import { DEFAULT_GRID_MM, isValidGridSpacing, type Point2 } from '@/features/cad/utils/grid';
@@ -82,6 +82,46 @@ export interface HistoryEntry {
 /** Undo steps kept. Each holds a reference to the feature list, not a copy, so this is cheap. */
 export const HISTORY_LIMIT = 200;
 
+/** The Measure tool: two bodies, and the kernel's latest answer for them. */
+export interface MeasureState {
+  /** Feature ids of the two bodies; '' while one is not picked. */
+  a: string;
+  b: string;
+  /** Which of the two a click on a body fills next. */
+  next: 'a' | 'b';
+  /** The latest answer for these two bodies as they are now; null while measuring. */
+  outcome: MeasureOutcome | null;
+}
+
+/**
+ * What the Measure tool should ask the kernel now: two different bodies
+ * that are shown and built, with the keys of their current shapes. Null
+ * while there is nothing to measure yet.
+ */
+export function measureQuery(s: Pick<CadState, 'measure' | 'features' | 'featureStatus'>): { a: string; b: string; keyA: string; keyB: string } | null {
+  const m = s.measure;
+  if (!m || !m.a || !m.b || m.a === m.b) return null;
+  const shown = shownBodyIds(s.features);
+  if (!shown.includes(m.a) || !shown.includes(m.b)) return null;
+  const sa = s.featureStatus[m.a];
+  const sb = s.featureStatus[m.b];
+  if (sa?.state !== 'ok' || sb?.state !== 'ok') return null;
+  return { a: m.a, b: m.b, keyA: sa.key, keyB: sb.key };
+}
+
+/**
+ * The Measure tool's answer if it is for the two bodies as they are now,
+ * else null (still measuring). Returns the stored object itself, so it is
+ * safe as a store selector.
+ */
+export function currentMeasureOutcome(s: Pick<CadState, 'measure' | 'features' | 'featureStatus'>): MeasureOutcome | null {
+  const outcome = s.measure?.outcome;
+  if (!outcome) return null;
+  if (!outcome.ok) return outcome;
+  const q = measureQuery(s);
+  return q && q.a === outcome.a && q.b === outcome.b && q.keyA === outcome.keyA && q.keyB === outcome.keyB ? outcome : null;
+}
+
 export type ActionResult = { ok: true; id: string } | { ok: false; error: string };
 
 export interface CadState {
@@ -110,6 +150,8 @@ export interface CadState {
   /** The latest camera request. `seq` changes on every request, so asking for the same view twice still runs. */
   viewCommand: (ViewCommand & { seq: number }) | null;
   panels: Record<PanelName, boolean>;
+  /** Open while the Measure tool is in use. */
+  measure: MeasureState | null;
   settingsOpen: boolean;
   licencesOpen: boolean;
 
@@ -144,6 +186,11 @@ export interface CadState {
   setPanel: (panel: PanelName, open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setLicencesOpen: (open: boolean) => void;
+  startMeasure: () => void;
+  setMeasurePick: (slot: 'a' | 'b', id: string) => void;
+  /** Keeps an answer only if it is for the two bodies picked now, as they are now. */
+  setMeasureOutcome: (outcome: MeasureOutcome) => void;
+  closeMeasure: () => void;
 }
 
 export function sameSelection(a: Selection, b: Selection): boolean {
@@ -243,7 +290,8 @@ export function createCadStore(options: CadStoreOptions = {}) {
       projectName: entry.projectName,
       featureStatus: statusesAfterChange(s.features, entry.features, s.featureStatus),
       draft: null,
-      activeTool: 'select' as ToolId,
+      // Undo and redo keep the Measure tool open: it re-measures the restored shapes.
+      activeTool: (s.measure ? 'measure' : 'select') as ToolId,
       ...tidySelection(entry.features, s),
     });
 
@@ -278,12 +326,19 @@ export function createCadStore(options: CadStoreOptions = {}) {
       cursorMm: null,
       viewCommand: null,
       panels: { tree: !options.compact, inspector: !options.compact },
+      measure: null,
       settingsOpen: false,
       licencesOpen: false,
 
       select: (selection) => {
         const s = get();
         if (!isPickable(s.features, selection, s.datumVisible)) return;
+        // While measuring, a body that is picked also fills the next of the two picks.
+        const m = s.measure;
+        if (m && selection?.kind === 'feature' && shownBodyIds(s.features).includes(selection.id)) {
+          const other = m.next === 'a' ? m.b : m.a;
+          if (selection.id !== other) set({ measure: { ...m, [m.next]: selection.id, next: m.next === 'a' ? 'b' : 'a', outcome: null } });
+        }
         if (!sameSelection(s.selection, selection)) set({ selection });
       },
       setHover: (hover) => {
@@ -307,7 +362,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
         }
         params = { ...params, ...preset };
         seq += 1;
-        set({ draft: { id: seq, type, params }, activeTool: type === 'boolean' ? (params.op as ToolId) : type === 'transform' ? 'move' : (type as ToolId), settingsOpen: false, panels: { ...s.panels, inspector: true } });
+        set({ measure: null, draft: { id: seq, type, params }, activeTool: type === 'boolean' ? (params.op as ToolId) : type === 'transform' ? 'move' : (type as ToolId), settingsOpen: false, panels: { ...s.panels, inspector: true } });
       },
       setDraftParam: (key, value) => {
         const draft = get().draft;
@@ -415,7 +470,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
       newProject: () => {
         const s = get();
         if (s.features.length === 0 && s.projectName === DEFAULT_PROJECT_NAME) return;
-        commit('New project', { features: [], projectName: DEFAULT_PROJECT_NAME }, { draft: null, activeTool: 'select', selection: null });
+        commit('New project', { features: [], projectName: DEFAULT_PROJECT_NAME }, { draft: null, measure: null, activeTool: 'select', selection: null });
       },
       undo: () =>
         set((s) => {
@@ -446,6 +501,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
           past: [],
           future: [],
           draft: null,
+          measure: null,
           activeTool: 'select',
           selection: null,
           hover: null,
@@ -515,6 +571,35 @@ export function createCadStore(options: CadStoreOptions = {}) {
       setPanel: (panel, open) => set((s) => ({ panels: { ...s.panels, [panel]: open } })),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setLicencesOpen: (licencesOpen) => set({ licencesOpen }),
+
+      startMeasure: () => {
+        const s = get();
+        const shown = shownBodyIds(s.features);
+        // Start from the selected body and the newest other one; the first click in the view picks again from A.
+        const selected = s.selection?.kind === 'feature' && shown.includes(s.selection.id) ? s.selection.id : '';
+        const a = selected || (shown.length >= 2 ? shown[shown.length - 2] : (shown[0] ?? ''));
+        const b = [...shown].reverse().find((id) => id !== a) ?? '';
+        set({ measure: { a, b, next: 'a', outcome: null }, draft: null, activeTool: 'measure', settingsOpen: false, panels: { ...s.panels, inspector: true } });
+      },
+      setMeasurePick: (slot, id) => {
+        const m = get().measure;
+        if (!m || m[slot] === id) return;
+        set({ measure: { ...m, [slot]: id, outcome: null } });
+      },
+      setMeasureOutcome: (outcome) => {
+        const s = get();
+        const m = s.measure;
+        if (!m || m.a !== outcome.a || m.b !== outcome.b) return;
+        if (outcome.ok) {
+          const q = measureQuery(s);
+          // An answer for shapes that have since changed is dropped; the new shapes are being measured.
+          if (!q || q.keyA !== outcome.keyA || q.keyB !== outcome.keyB) return;
+        }
+        set({ measure: { ...m, outcome } });
+      },
+      closeMeasure: () => {
+        if (get().measure) set({ measure: null, activeTool: 'select' });
+      },
     };
   });
 }

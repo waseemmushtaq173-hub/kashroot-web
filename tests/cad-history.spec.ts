@@ -8,8 +8,8 @@
 import { expect, test } from '@playwright/test';
 
 import { parseDocument, serializeDocument } from '@/features/cad/documents/document';
-import { createCadStore, HISTORY_LIMIT, statusesAfterChange, type FeatureStatus } from '@/features/cad/state/store';
-import type { Feature } from '@/features/cad/documents/features';
+import { createCadStore, currentMeasureOutcome, HISTORY_LIMIT, measureQuery, statusesAfterChange, type FeatureStatus } from '@/features/cad/state/store';
+import { featureKey, type Feature } from '@/features/cad/documents/features';
 
 type Store = ReturnType<typeof createCadStore>;
 
@@ -253,4 +253,89 @@ test('fillet and chamfer take the selected solid, never a sketch, and their edge
   const s = store.getState().commitDraft();
   store.getState().startDraft('chamfer', { target: s.ok ? s.id : '' });
   expect(store.getState().commitDraft()).toEqual({ ok: false, error: 'Chamfer 1 needs solids, and Sketch 1 is a sketch. Extrude or revolve it first.' });
+});
+
+test.describe('the Measure tool', () => {
+  const answer = (a: string, b: string, keyA: string, keyB: string, distanceMm: number) =>
+    ({ ok: true, a, b, keyA, keyB, distanceMm, pointA: [0, 0, 0], pointB: [distanceMm, 0, 0], contact: 'apart', overlapMm3: 0, inner: null }) as const;
+
+  test('starts from the selected body and the newest other one; clicks in the view pick From, then To', () => {
+    const store = createCadStore();
+    const a = add(store, 'box');
+    const b = add(store, 'box');
+    const c = add(store, 'box');
+    store.getState().select({ kind: 'feature', id: a });
+    store.getState().startMeasure();
+    expect(store.getState().activeTool).toBe('measure');
+    expect(store.getState().measure).toEqual({ a, b: c, next: 'a', outcome: null });
+
+    store.getState().select({ kind: 'feature', id: b });
+    expect(store.getState().measure).toMatchObject({ a: b, b: c, next: 'b' });
+    // Picking the body already on the other side changes nothing.
+    store.getState().select({ kind: 'feature', id: b });
+    expect(store.getState().measure).toMatchObject({ a: b, b: c, next: 'b' });
+    store.getState().select({ kind: 'feature', id: a });
+    expect(store.getState().measure).toMatchObject({ a: b, b: a, next: 'a' });
+    // A datum plane is not a body.
+    store.getState().select({ kind: 'datum', id: 'plane-xy' });
+    expect(store.getState().measure).toMatchObject({ a: b, b: a });
+  });
+
+  test('asks only about two shown, built bodies, and keeps an answer only for their current shapes', () => {
+    const store = createCadStore();
+    const a = add(store, 'box');
+    const b = add(store, 'box');
+    // What the worker would report for the model as it is now.
+    const built = () => {
+      const summaries = store.getState().features.map((f) => ({ id: f.id, key: featureKey(f), state: 'ok' as const, volumeMm3: 1, areaMm2: 1, bounds: { min: [0, 0, 0] as const, max: [1, 1, 1] as const } }));
+      store.getState().applyBuild(summaries, [], []);
+      return Object.fromEntries(summaries.map((x) => [x.id, x.key]));
+    };
+    store.getState().select(null); // no selection: the two newest bodies, in model order
+    store.getState().startMeasure();
+    expect(measureQuery(store.getState())).toBeNull(); // nothing is built yet
+    const k1 = built();
+    expect(measureQuery(store.getState())).toEqual({ a, b, keyA: k1[a], keyB: k1[b] });
+
+    store.getState().setMeasureOutcome(answer(a, b, k1[a], k1[b], 1500));
+    expect(currentMeasureOutcome(store.getState())).toMatchObject({ distanceMm: 1500 });
+
+    // Box 1 changes: the old answer no longer counts, and a late answer for the old shapes is dropped.
+    store.getState().updateFeatureParam(a, 'length', 3000);
+    expect(currentMeasureOutcome(store.getState())).toBeNull();
+    const k2 = built();
+    expect(k2[a]).not.toBe(k1[a]);
+    store.getState().setMeasureOutcome(answer(a, b, k1[a], k1[b], 1500));
+    expect(currentMeasureOutcome(store.getState())).toBeNull();
+    store.getState().setMeasureOutcome(answer(a, b, k2[a], k2[b], 900));
+    expect(currentMeasureOutcome(store.getState())).toMatchObject({ distanceMm: 900 });
+
+    // An answer for another pair is not kept.
+    store.getState().setMeasureOutcome(answer(b, a, k2[b], k2[a], 1));
+    expect(currentMeasureOutcome(store.getState())).toMatchObject({ distanceMm: 900 });
+
+    // A hidden body is not measured.
+    store.getState().setFeatureVisible(b, false);
+    expect(measureQuery(store.getState())).toBeNull();
+  });
+
+  test('undo keeps it open; a new feature, a new project or Done closes it', () => {
+    const store = createCadStore();
+    add(store, 'box');
+    add(store, 'box');
+    store.getState().startMeasure();
+    store.getState().undo();
+    expect(store.getState().activeTool).toBe('measure');
+    expect(store.getState().measure).not.toBeNull();
+    store.getState().redo();
+    store.getState().startDraft('cylinder');
+    expect(store.getState().measure).toBeNull();
+    store.getState().cancelDraft();
+    store.getState().startMeasure();
+    store.getState().closeMeasure();
+    expect(store.getState()).toMatchObject({ measure: null, activeTool: 'select' });
+    store.getState().startMeasure();
+    store.getState().newProject();
+    expect(store.getState().measure).toBeNull();
+  });
 });
