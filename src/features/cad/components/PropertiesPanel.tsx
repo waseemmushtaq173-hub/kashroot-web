@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 
 import { DraftForm, FeatureProperties, NameField } from '@/features/cad/components/FeatureForms';
+import { MeasurePanel } from '@/features/cad/components/MeasurePanel';
 import { PanelHeader } from '@/features/cad/components/PanelHeader';
 import { axisName, datumById, planeYAxis, type DatumId } from '@/features/cad/datums';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
@@ -42,7 +43,7 @@ function DatumProperties({ id }: { id: DatumId }) {
         />
         Show in the view
       </label>
-      <p className="text-xs text-ink-soft">Datum planes are fixed. Sketches are placed on them from phase 4.</p>
+      <p className="text-xs text-ink-soft">Datum planes are fixed. Sketch places outlines on them.</p>
     </div>
   );
 }
@@ -74,10 +75,12 @@ function WorkspaceProperties() {
 
 function Content() {
   const draft = useCad((s) => s.draft);
+  const measuring = useCad((s) => s.measure !== null);
   const selection = useCad((s) => s.selection);
   const feature = useCad((s) => (s.selection?.kind === 'feature' ? s.features.find((f) => f.id === s.selection?.id) : undefined));
   // Keys remount the forms, so nothing typed for one feature or draft shows up on another.
   if (draft) return <DraftForm key={draft.id} />;
+  if (measuring) return <MeasurePanel />;
   if (feature) return <FeatureProperties key={feature.id} feature={feature} />;
   if (selection?.kind === 'datum') return <DatumProperties id={selection.id} />;
   return <WorkspaceProperties />;

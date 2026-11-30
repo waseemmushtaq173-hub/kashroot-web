@@ -9,15 +9,20 @@ import { expect, test } from '@playwright/test';
 
 import type { Feature } from '@/features/cad/documents/features';
 import { KernelClient, type KernelStatus, type WorkerLike } from '@/features/cad/engine/KernelClient';
-import type { BuildRequest, BuiltEvent, KernelEvent } from '@/features/cad/engine/protocol';
+import type { BuildRequest, BuiltEvent, KernelEvent, KernelRequest, MeasureOutcome, MeasureRequest } from '@/features/cad/engine/protocol';
 
 class FakeWorker implements WorkerLike {
   onmessage: WorkerLike['onmessage'] = null;
   onerror: WorkerLike['onerror'] = null;
   sent: BuildRequest[] = [];
+  measures: MeasureRequest[] = [];
+  /** Every message in the order it was posted. */
+  order: string[] = [];
   terminated = false;
-  postMessage(message: BuildRequest) {
-    this.sent.push(message);
+  postMessage(message: KernelRequest) {
+    this.order.push(`${message.type} ${message.requestId}`);
+    if (message.type === 'build') this.sent.push(message);
+    else this.measures.push(message);
   }
   terminate() {
     this.terminated = true;
@@ -196,4 +201,67 @@ test('dispose stops the worker and ignores anything after', () => {
   client.build([feature('a')]);
   expect(statuses).toHaveLength(before);
   expect(built).toHaveLength(0);
+});
+
+const answer = (request: MeasureRequest, distanceMm: number): MeasureOutcome => ({
+  ok: true, a: request.a, b: request.b, keyA: 'ka', keyB: 'kb', distanceMm, pointA: [0, 0, 0], pointB: [distanceMm, 0, 0], contact: 'apart', overlapMm3: 0, inner: null,
+});
+
+test('a measurement waits for every build sent before it, so it measures the shapes on screen', async () => {
+  const { client, last } = setup();
+  client.start();
+  last().emit({ type: 'ready', loadMs: 1, wasmUrl: null });
+  client.build([feature('a'), feature('b')]);
+  const result = client.measure('a', 'b');
+  client.build([feature('a', 2000), feature('b')]); // an edit while the first build runs
+  expect(last().measures).toHaveLength(0);
+  last().built(last().sent[0].requestId);
+  expect(last().measures).toHaveLength(0); // the edit is built first
+  last().built(last().sent[1].requestId);
+  expect(last().order).toEqual(['build 1', 'build 2', 'measure 3']);
+  const request = last().measures[0];
+  expect(request).toMatchObject({ type: 'measure', a: 'a', b: 'b' });
+  last().emit({ type: 'measured', requestId: request.requestId, outcome: answer(request, 1500), ms: 1 });
+  expect(await result).toMatchObject({ ok: true, distanceMm: 1500 });
+});
+
+test('a newer measurement replaces one still waiting; builds still go first', async () => {
+  const { client, last } = setup();
+  client.start();
+  const first = client.measure('a', 'b');
+  const second = client.measure('a', 'c');
+  expect(await first).toBeNull();
+  last().emit({ type: 'ready', loadMs: 1, wasmUrl: null });
+  // A new worker always builds the whole model first, even an empty one.
+  expect(last().order).toEqual(['build 1']);
+  last().built(last().sent[0].requestId);
+  expect(last().measures.map((m) => m.b)).toEqual(['c']);
+  // A build asked for while a measurement runs waits for it, then goes next.
+  client.build([feature('a')]);
+  expect(last().sent).toHaveLength(1);
+  last().emit({ type: 'measured', requestId: last().measures[0].requestId, outcome: answer(last().measures[0], 10), ms: 1 });
+  expect(await second).toMatchObject({ ok: true, b: 'c' });
+  expect(last().sent).toHaveLength(2);
+});
+
+test('a measurement lost in a crash is asked again of the new worker, after it rebuilds; a dead kernel answers null', async () => {
+  const { client, workers, last, clock } = setup(1);
+  client.start();
+  last().emit({ type: 'ready', loadMs: 1, wasmUrl: null });
+  last().built(last().sent[0].requestId);
+  const result = client.measure('a', 'b');
+  expect(workers[0].measures).toHaveLength(1);
+  workers[0].crash('out of memory');
+  expect(workers).toHaveLength(2);
+  last().emit({ type: 'ready', loadMs: 1, wasmUrl: null });
+  last().built(last().sent[0].requestId);
+  expect(last().order).toEqual(['build 3', 'measure 4']);
+  last().emit({ type: 'measured', requestId: last().measures[0].requestId, outcome: answer(last().measures[0], 5), ms: 1 });
+  expect(await result).toMatchObject({ ok: true, distanceMm: 5 });
+
+  // A measurement that hangs past the time limit restarts the worker; past the restart limit the kernel stops.
+  const hung = client.measure('a', 'b');
+  clock.advance(30_000);
+  expect(await hung).toBeNull();
+  expect(await client.measure('a', 'b')).toBeNull();
 });

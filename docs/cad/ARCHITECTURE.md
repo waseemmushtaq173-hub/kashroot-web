@@ -43,6 +43,8 @@ Primitives (box, cylinder) make a solid from numbers. A **sketch** is a flat out
 
 `documents/graph.ts` holds three rules: inputs come earlier in the feature list, so loops are impossible; each feature is the input of at most one operation; and an input has the right kind (Extrude and Revolve take a sketch, everything else takes solids). Features that are no one's input are the **bodies**, drawn and picked in the view: solids shaded, free sketches as see-through outlines. The inputs of an operation stay selectable in the tree; when selected, one is drawn as a see-through ghost, and editing it rebuilds everything built from it. A feature that is part of an operation cannot be deleted on its own.
 
+**Measure** is a query, not a feature: it never changes the model or the undo history. Pick two shown bodies (click them in the view, or choose them in the panel) and the worker measures the shortest distance between their exact shapes with `BRepExtrema_DistShapeShape`, returning the two closest points. At zero distance it tells touching, overlapping and one-inside-the-other apart by the volume the two solids share (`BRepAlgoAPI_Common`). `KernelClient` sends a measurement only when no build is running or waiting, and each answer carries the keys of the shapes measured; the workspace shows it only while those are still the shapes on screen, and measures again when either body changes.
+
 The evaluator's cache key for a feature is its own parameters plus its inputs' keys, so an edit rebuilds exactly the features downstream of it. A feature whose input failed reports which input, instead of using stale geometry. Hollow a solid before cutting openings in it: OCCT's offset fails on a solid that already has a door cut through a wall, and the message says so.
 
 ## Undo history
@@ -94,8 +96,8 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | 1 | Workspace, viewport, datum planes, grid and snapping | Done |
 | 2 | OpenCASCADE in a worker; box and cylinder as real, editable solids | Done |
 | 3 | Project file, dependency graph, undo and redo; Union, Cut, Intersect, Shell, Move | Done |
-| 4 | Sketches, extrude, revolve, fillet and chamfer (done); measuring (next) | In progress |
-| 5 | Cold-store designer | Planned |
+| 4 | Sketches, extrude, revolve, fillet and chamfer, measuring clearances | Done |
+| 5 | Cold-store designer | Next |
 | 6 | Save, autosave, versions, exports | Planned |
 | 7 | Hardening, performance, beta | Planned |
 
@@ -117,9 +119,9 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | --- | --- | --- |
 | `tests/cad-units.spec.ts` | Length parsing and formatting, volumes, areas | Nothing |
 | `tests/cad-model.spec.ts` | Grid, datums, camera maths, tool phases, features, store | Nothing |
-| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), sketch areas, extrude on every plane and direction, full and partial revolve, fillet and chamfer volumes against closed-form answers (including inside corners), edge rules, meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
-| `tests/cad-client.spec.ts` | `KernelClient` with a fake worker: merged edits, timeouts, stalls, crashes, restart limit, Retry | Nothing |
+| `tests/cad-kernel.spec.ts` | The real OpenCASCADE build in Node: exact volumes for primitives, Booleans, Shell and Move (including the chamber with 100 mm walls and a door), sketch areas, extrude on every plane and direction, full and partial revolve, fillet and chamfer volumes against closed-form answers (including inside corners), edge rules, distances, closest points and touching, overlapping or inside, meshes, validity, the evaluator cache and dependency rebuilds, error messages | Nothing |
+| `tests/cad-client.spec.ts` | `KernelClient` with a fake worker: merged edits, timeouts, stalls, crashes, restart limit, Retry; measurements wait for builds, replace each other, survive a restart | Nothing |
 | `tests/cad-document.spec.ts` | The dependency graph rules; the project file: round trip, refusals, migrations | Nothing |
-| `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store, sketch drafts | Nothing |
+| `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store, sketch drafts, the Measure tool's picks and stale answers | Nothing |
 | `tests/cad-sketch.spec.ts` | Sketch planes, outline checks (corner radius, crossing or flat polygons), the revolve axis check, switching outline kind, input-kind rules | Nothing |
 | `tests/cad-workspace.spec.ts` | The workspace in a browser under the production security policy, plus `/studio` | A running site (`KR_BASE_URL`) |

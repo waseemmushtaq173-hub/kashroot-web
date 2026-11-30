@@ -145,7 +145,8 @@ export function Toolbar() {
   const blockedOf = (tool: ToolDef): string | undefined => {
     if (tool.id === 'undo' && !undoLabel) return 'Nothing to undo.';
     if (tool.id === 'redo' && !redoLabel) return 'Nothing to redo.';
-    if (tool.needs && (tool.needs.kind === 'sketch' ? sketchCount : solidCount) < tool.needs.count) return tool.needs.reason;
+    const have = tool.needs?.kind === 'sketch' ? sketchCount : tool.needs?.kind === 'body' ? solidCount + sketchCount : solidCount;
+    if (tool.needs && have < tool.needs.count) return tool.needs.reason;
     return undefined;
   };
   const labelOf = (id: ToolId): string | undefined => {
@@ -155,7 +156,7 @@ export function Toolbar() {
   };
 
   const pressedOf = (id: ToolId): boolean | undefined => {
-    if (['select', 'box', 'cylinder', 'sketch', 'extrude', 'revolve', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move'].includes(id)) return activeTool === id;
+    if (['select', 'box', 'cylinder', 'sketch', 'extrude', 'revolve', 'union', 'cut', 'intersect', 'shell', 'fillet', 'chamfer', 'move', 'measure'].includes(id)) return activeTool === id;
     if (id === 'grid') return showGrid;
     if (id === 'axes') return showAxes;
     if (id === 'settings') return settingsOpen;
@@ -165,7 +166,10 @@ export function Toolbar() {
   // Only tools of the current phase or earlier reach here: the rest are disabled buttons.
   const run = (id: ToolId) => {
     const s = api.getState();
-    if (id === 'select') s.cancelDraft();
+    if (id === 'select') {
+      s.cancelDraft();
+      s.closeMeasure();
+    } else if (id === 'measure') s.startMeasure();
     else if (id === 'box' || id === 'cylinder' || id === 'sketch' || id === 'extrude' || id === 'revolve') s.startDraft(id);
     else if (id === 'union' || id === 'cut' || id === 'intersect') s.startDraft('boolean', { op: id });
     else if (id === 'shell' || id === 'fillet' || id === 'chamfer') s.startDraft(id);

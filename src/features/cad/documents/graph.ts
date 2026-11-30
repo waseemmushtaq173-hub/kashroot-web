@@ -31,6 +31,12 @@ export function featureInputs(feature: Feature): string[] {
   }
 }
 
+/** Bodies that are shown in the view, in model order. */
+export function shownBodyIds(features: readonly Feature[]): string[] {
+  const shown = new Set(features.filter((f) => f.visible).map((f) => f.id));
+  return bodyIds(features).filter((id) => shown.has(id));
+}
+
 /** For each feature used as an input: the operation that uses it. */
 export function consumersOf(features: readonly Feature[]): Map<string, string> {
   const map = new Map<string, string>();

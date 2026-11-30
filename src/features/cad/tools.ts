@@ -45,8 +45,8 @@ export interface ToolDef {
   /** What the tool does, shown as its tooltip. */
   hint: string;
   shortcut?: string;
-  /** What the model must hold before the tool can run (shown solids or sketches), and why, for its tooltip. */
-  needs?: { kind: 'solid' | 'sketch'; count: number; reason: string };
+  /** What the model must hold before the tool can run (shown solids, sketches, or bodies of either kind), and why, for its tooltip. */
+  needs?: { kind: 'solid' | 'sketch' | 'body'; count: number; reason: string };
 }
 
 export const TOOL_GROUP_LABELS: Record<ToolGroup, string> = {
@@ -79,7 +79,7 @@ export const TOOLS: readonly ToolDef[] = [
   { id: 'fillet', label: 'Fillet', group: 'modify', phase: 4, hint: 'Round the edges of a solid: vertical corners, top or bottom edges, or all of them.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
   { id: 'chamfer', label: 'Chamfer', group: 'modify', phase: 4, hint: 'Bevel the edges of a solid at 45°: vertical corners, top or bottom edges, or all of them.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
   { id: 'move', label: 'Move', group: 'modify', phase: 3, hint: 'Move a solid and turn it about a vertical axis.', needs: { kind: 'solid', count: 1, reason: 'Needs a solid.' } },
-  { id: 'measure', label: 'Measure', group: 'inspect', phase: 4, hint: 'Measure distances, volume and area.' },
+  { id: 'measure', label: 'Measure', group: 'inspect', phase: 4, hint: 'The clearance between two bodies, measured on their exact shapes. Volume, area and size show for any selected body.', needs: { kind: 'body', count: 2, reason: 'Needs two bodies to measure between.' } },
   { id: 'fit', label: 'Fit view', group: 'view', phase: 1, hint: 'Frame everything in the view.', shortcut: 'F' },
   { id: 'grid', label: 'Grid', group: 'view', phase: 1, hint: 'Show or hide the floor grid.', shortcut: 'G' },
   { id: 'axes', label: 'Axes', group: 'view', phase: 1, hint: 'Show or hide the X, Y and Z axes at the origin.' },
@@ -90,7 +90,7 @@ export const TOOLS: readonly ToolDef[] = [
  * Tools of the current phase that are not built yet. They stay disabled, with
  * their phase, until their code and tests land; then they leave this list.
  */
-export const NOT_BUILT_YET: ReadonlySet<ToolId> = new Set<ToolId>(['measure']);
+export const NOT_BUILT_YET: ReadonlySet<ToolId> = new Set<ToolId>([]);
 
 export function isToolAvailable(tool: ToolDef, phase: number = CURRENT_PHASE): boolean {
   return tool.phase < phase || (tool.phase === phase && !NOT_BUILT_YET.has(tool.id));

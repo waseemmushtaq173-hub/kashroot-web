@@ -38,6 +38,49 @@ export interface BuildRequest {
   features: Feature[];
 }
 
+/** The shortest distance between two built bodies (solids or sketches), on their exact shapes. */
+export interface MeasureRequest {
+  type: 'measure';
+  requestId: number;
+  a: string;
+  b: string;
+}
+
+export type KernelRequest = BuildRequest | MeasureRequest;
+
+/**
+ * How two bodies sit: apart (a clearance), touching (no gap, no shared
+ * volume), overlapping (they share volume), or one wholly inside the other.
+ */
+export type Contact = 'apart' | 'touching' | 'overlapping' | 'inside';
+
+export type MeasureOutcome =
+  | {
+      ok: true;
+      a: string;
+      b: string;
+      /** The feature keys of the shapes measured, to match against what the workspace shows. */
+      keyA: string;
+      keyB: string;
+      distanceMm: number;
+      /** The closest points: on A, and on B. Equal when they touch. */
+      pointA: Vec3;
+      pointB: Vec3;
+      contact: Contact;
+      /** Volume the two solids share; null when either is a sketch. */
+      overlapMm3: number | null;
+      /** For "inside": which one is inside the other. */
+      inner: 'a' | 'b' | null;
+    }
+  | { ok: false; a: string; b: string; message: string };
+
+export interface MeasuredEvent {
+  type: 'measured';
+  requestId: number;
+  outcome: MeasureOutcome;
+  ms: number;
+}
+
 export interface BuiltEvent {
   type: 'built';
   requestId: number;
@@ -54,7 +97,8 @@ export type KernelEvent =
   | { type: 'progress'; loaded: number; total: number }
   | { type: 'ready'; loadMs: number; wasmUrl: string | null }
   | { type: 'init-error'; message: string }
-  | BuiltEvent;
+  | BuiltEvent
+  | MeasuredEvent;
 
 /** Every buffer in a set of results, for postMessage's transfer list. */
 export function transferablesOf(results: readonly FeatureResult[]): ArrayBuffer[] {

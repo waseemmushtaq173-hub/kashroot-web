@@ -7,7 +7,7 @@ import { KernelClient } from '@/features/cad/engine/KernelClient';
 import { MeshCache } from '@/features/cad/engine/meshCache';
 import type { BuiltEvent } from '@/features/cad/engine/protocol';
 import { useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
-import type { BuildSummary } from '@/features/cad/state/store';
+import { measureQuery, type BuildSummary, type CadState } from '@/features/cad/state/store';
 
 interface KernelContextValue {
   meshes: MeshCache;
@@ -28,7 +28,8 @@ function summarise(event: BuiltEvent): BuildSummary[] {
 /**
  * Starts the geometry worker for this workspace and keeps it in step with
  * the model: every change to the features is sent to the worker, and its
- * results update the meshes and each feature's status.
+ * results update the meshes and each feature's status. While the Measure
+ * tool is open, it measures again whenever either body's shape changes.
  */
 export function KernelProvider({ children }: { children: ReactNode }) {
   const api = useCadStoreApi();
@@ -52,8 +53,23 @@ export function KernelProvider({ children }: { children: ReactNode }) {
     clientRef.current = client;
     client.start();
     client.build(api.getState().features);
+
+    // The last pair of shapes asked about, so each is measured once.
+    let asked = '';
+    const measureIfNeeded = (state: CadState) => {
+      const q = measureQuery(state);
+      const ask = q ? `${q.a}:${q.keyA}|${q.b}:${q.keyB}` : '';
+      if (ask === asked && (!q || state.measure?.outcome)) return;
+      asked = ask;
+      if (!q) return;
+      void client.measure(q.a, q.b).then((outcome) => {
+        if (outcome) api.getState().setMeasureOutcome(outcome);
+      });
+    };
+    measureIfNeeded(api.getState());
     const unsubscribe = api.subscribe((state, prev) => {
       if (state.features !== prev.features) client.build(state.features);
+      if (state.measure !== prev.measure || state.featureStatus !== prev.featureStatus) measureIfNeeded(state);
     });
     return () => {
       unsubscribe();

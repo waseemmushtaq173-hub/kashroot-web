@@ -18,10 +18,13 @@ import { FeatureSchema, featureKey, type Feature } from '@/features/cad/document
 import { featureInputs } from '@/features/cad/documents/graph';
 import { OperationError, describeKernelError, type KernelError } from '@/features/cad/engine/errors';
 import { isValidShape, makeFeatureShape, meshShape, meshTolerances, shapeBounds, type Kernel } from '@/features/cad/engine/geometry';
-import type { Bounds, BuiltEvent, FeatureResult } from '@/features/cad/engine/protocol';
+import type { Bounds, BuiltEvent, Contact, FeatureResult, MeasureOutcome } from '@/features/cad/engine/protocol';
+import type { Vec3 } from '@/features/cad/utils/camera';
 import { formatMm } from '@/features/cad/types/units';
 
 interface CacheEntry {
+  /** The feature's own key, as reported in its result. */
+  key: string;
   /** Own key plus the keys of every input, all the way down. */
   fullKey: string;
   /** A solid, or a face for a sketch. */
@@ -55,6 +58,32 @@ function emptyResultMessage(feature: Feature): string {
   if (feature.type === 'boolean' && feature.params.op === 'cut') return 'Nothing is left: the tools cover the whole target.';
   if (feature.type === 'boolean' && feature.params.op === 'intersect') return 'These solids do not overlap, so Intersect has nothing to keep.';
   return 'The solid has no volume.';
+}
+
+/** Closer than this (mm), two bodies touch: OpenCASCADE's distance between touching faces is 0 up to rounding. */
+const CONTACT_TOLERANCE_MM = 1e-6;
+/** Less shared volume than this (mm³) is rounding noise between faces that only touch. */
+const OVERLAP_TOLERANCE_MM3 = 1e-3;
+
+function pointOf(p: { X(): number; Y(): number; Z(): number; delete(): void }): Vec3 {
+  try {
+    return [p.X(), p.Y(), p.Z()];
+  } finally {
+    p.delete();
+  }
+}
+
+/** Volume two solids share. OCCT can throw instead of returning nothing when they only touch; that is none. */
+function sharedVolume(kernel: Kernel, a: Shape3D, b: Shape3D): number {
+  let common: AnyShape | null = null;
+  try {
+    common = a.intersect(b);
+    return kernel.replicad.isShape3D(common) ? kernel.replicad.measureVolume(common) : 0;
+  } catch {
+    return 0;
+  } finally {
+    common?.delete();
+  }
 }
 
 /** Whether `inner` lies inside `outer`, give or take 1 µm per metre of size. */
@@ -155,7 +184,7 @@ export class Evaluator {
         const bounds = shapeBounds(face);
         const mesh = meshShape(face, meshTolerances(bounds));
         this.cache.get(feature.id)?.shape.delete();
-        this.cache.set(feature.id, { fullKey, shape: face });
+        this.cache.set(feature.id, { key, fullKey, shape: face });
         return { id: feature.id, key, state: 'ok', mesh, volumeMm3: 0, areaMm2, bounds };
       }
       const solid = shape as Shape3D;
@@ -177,7 +206,7 @@ export class Evaluator {
       const mesh = meshShape(solid, meshTolerances(bounds));
 
       this.cache.get(feature.id)?.shape.delete();
-      this.cache.set(feature.id, { fullKey, shape: solid });
+      this.cache.set(feature.id, { key, fullKey, shape: solid });
       return { id: feature.id, key, state: 'ok', mesh, volumeMm3, areaMm2, bounds };
     } catch (e) {
       // A shape is cached only after every step above succeeds, so here it is never the cached one.
@@ -188,6 +217,52 @@ export class Evaluator {
       }
       const err = adviseFor(feature, describeKernelError(e, this.kernel.oc));
       return { id: feature.id, key, state: 'error', code: err.code, message: err.message };
+    }
+  }
+
+  /**
+   * The shortest distance between two built bodies (BRepExtrema_DistShapeShape)
+   * and how they sit. At zero distance, the volume the two solids share
+   * (BRepAlgoAPI_Common) tells touching from overlapping from inside.
+   */
+  measure(a: string, b: string): MeasureOutcome {
+    if (a === b) return { ok: false, a, b, message: 'Pick two different bodies.' };
+    const ea = this.cache.get(a);
+    const eb = this.cache.get(b);
+    if (!ea || !eb) return { ok: false, a, b, message: 'Both need to be built before they can be measured.' };
+    const oc = this.kernel.oc;
+    const tool = new oc.BRepExtrema_DistShapeShape();
+    try {
+      tool.LoadS1(ea.shape.wrapped);
+      tool.LoadS2(eb.shape.wrapped);
+      tool.Perform();
+      if (!tool.IsDone() || tool.NbSolution() < 1) return { ok: false, a, b, message: 'OpenCASCADE could not measure between these two.' };
+      const distanceMm = tool.Value();
+      const pointA = pointOf(tool.PointOnShape1(1));
+      const pointB = pointOf(tool.PointOnShape2(1));
+      const r = this.kernel.replicad;
+      const solids = r.isShape3D(ea.shape) && r.isShape3D(eb.shape) ? ([ea.shape, eb.shape] as const) : null;
+      let contact: Contact = distanceMm > CONTACT_TOLERANCE_MM ? 'apart' : 'touching';
+      let overlapMm3: number | null = solids ? 0 : null;
+      let inner: 'a' | 'b' | null = null;
+      if (solids && contact === 'touching') {
+        overlapMm3 = sharedVolume(this.kernel, solids[0], solids[1]);
+        if (overlapMm3 > OVERLAP_TOLERANCE_MM3) {
+          const va = r.measureVolume(solids[0]);
+          const vb = r.measureVolume(solids[1]);
+          const smaller = Math.min(va, vb);
+          // All of the smaller solid is shared: it is inside the other.
+          if (overlapMm3 >= smaller * (1 - 1e-6)) {
+            contact = 'inside';
+            inner = va <= vb ? 'a' : 'b';
+          } else contact = 'overlapping';
+        } else overlapMm3 = 0;
+      }
+      return { ok: true, a, b, keyA: ea.key, keyB: eb.key, distanceMm: contact === 'apart' ? distanceMm : 0, pointA, pointB, contact, overlapMm3, inner };
+    } catch (e) {
+      return { ok: false, a, b, message: describeKernelError(e, oc).message };
+    } finally {
+      tool.delete();
     }
   }
 
