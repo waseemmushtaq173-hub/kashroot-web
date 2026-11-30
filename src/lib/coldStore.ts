@@ -190,6 +190,8 @@ export interface StoreDraft {
     passageWidth: string;
     /** How the main door opens ('' = not chosen yet). */
     doorKind: '' | DoorKind;
+    /** The colour of the chambers' sliding doors ('' = not chosen yet). */
+    doorColour: '' | DoorColour;
     /** The five work spaces, length × width each ('' = not set). */
     spCleaningL: string; spCleaningW: string;
     spGradingL: string; spGradingW: string;
@@ -243,7 +245,7 @@ export function blankStore(who?: { name?: string; phone?: string; district?: str
     area: who?.village ?? '',
     address: prefill?.address ?? '',
     unit: 'ft',
-    building: { length: '', width: '', height: '', door: blankDoor(), sides: '', wallThickness: '', passageWidth: '', doorKind: '', spCleaningL: '', spCleaningW: '', spGradingL: '', spGradingW: '', spPackingL: '', spPackingW: '', spMachineryL: '', spMachineryW: '', spDockL: '', spDockW: '', ...BLANK_SPOTS },
+    building: { length: '', width: '', height: '', door: blankDoor(), sides: '', wallThickness: '', passageWidth: '', doorKind: '', doorColour: '', spCleaningL: '', spCleaningW: '', spGradingL: '', spGradingW: '', spPackingL: '', spPackingW: '', spMachineryL: '', spMachineryW: '', spDockL: '', spDockW: '', ...BLANK_SPOTS },
     chambers: [],
   };
 }
@@ -364,6 +366,8 @@ export interface Building {
   wallThickness?: number;
   /** How the main door opens (absent: a roll-up shutter, as always drawn). */
   doorKind?: DoorKind;
+  /** The colour of the chambers' sliding doors (absent: not given; the 3D uses blue, the commonest). */
+  doorColour?: DoorColour;
   /** The main forklift passage width in metres (absent: as wide as the door, at least CORRIDOR). */
   passageWidth?: number;
   /** The five work spaces, length × width in metres (absent: sized from the free floor). */
@@ -374,6 +378,13 @@ export interface Building {
 export type DoorKind = 'outside-slide' | 'inside-slide' | 'roll-up';
 export const DOOR_KINDS: DoorKind[] = ['outside-slide', 'inside-slide', 'roll-up'];
 export const DOOR_KIND_TEXT: Record<DoorKind, string> = { 'outside-slide': 'Outside sliding', 'inside-slide': 'Inside sliding', 'roll-up': 'Roll-up' };
+
+/** The colour of the chambers' insulated sliding doors, as the owner's store has them (the 3D paints the leaves this colour). */
+export type DoorColour = 'blue' | 'yellow' | 'white' | 'grey' | 'green' | 'red';
+export const DOOR_COLOURS: DoorColour[] = ['blue', 'yellow', 'white', 'grey', 'green', 'red'];
+export const DOOR_COLOUR_TEXT: Record<DoorColour, string> = { blue: 'Blue', yellow: 'Yellow', white: 'White', grey: 'Grey', green: 'Green', red: 'Red' };
+/** Each as the painted steel skin of a cold-room door: signal blue, signal yellow, white, light grey, moss green, flame red. */
+export const DOOR_COLOUR_HEX: Record<DoorColour, string> = { blue: '#1C4FA3', yellow: '#F0B90B', white: '#ECEFF1', grey: '#8D969E', green: '#1F6E46', red: '#A8231C' };
 
 /** The five work spaces round the chambers. */
 export type SpaceKey = 'cleaning' | 'grading' | 'packing' | 'machinery' | 'dock';
@@ -739,6 +750,7 @@ export function storeModel(draft: StoreDraft): StoreModel {
   const wallThickness = buildingLen(d.building.wallThickness, u, BUILDING_LIMITS.wallThickness[0], BUILDING_LIMITS.wallThickness[1]) ?? undefined;
   const passageWidth = buildingLen(d.building.passageWidth, u, BUILDING_LIMITS.passage[0], BUILDING_LIMITS.passage[1]) ?? undefined;
   const doorKind = DOOR_KINDS.includes(d.building.doorKind as DoorKind) ? (d.building.doorKind as DoorKind) : undefined;
+  const doorColour = DOOR_COLOURS.includes(d.building.doorColour as DoorColour) ? (d.building.doorColour as DoorColour) : undefined;
   const workSpaces: WorkSpaces = {};
   for (const k of SPACE_KEYS) {
     const f = SPACE_DRAFT_FIELDS[k];
@@ -769,6 +781,7 @@ export function storeModel(draft: StoreDraft): StoreModel {
     ...(wallThickness !== undefined && { wallThickness }),
     ...(passageWidth !== undefined && { passageWidth }),
     ...(doorKind !== undefined && { doorKind }),
+    ...(doorColour !== undefined && { doorColour }),
     ...(Object.keys(workSpaces).length > 0 && { workSpaces }),
   } : null;
 
@@ -1699,6 +1712,7 @@ export function asBuilding(v: unknown): Building | null {
   const sides = SIDES.includes(b.sides as Sides) ? (b.sides as Sides) : 'both';
   const wallThickness = num(b.wallThickness) ? clamp(b.wallThickness, BUILDING_LIMITS.wallThickness[0], BUILDING_LIMITS.wallThickness[1]) : undefined;
   const doorKind = DOOR_KINDS.includes(b.doorKind as DoorKind) ? (b.doorKind as DoorKind) : undefined;
+  const doorColour = DOOR_COLOURS.includes(b.doorColour as DoorColour) ? (b.doorColour as DoorColour) : undefined;
   const passageWidth = num(b.passageWidth) ? clamp(b.passageWidth, BUILDING_LIMITS.passage[0], BUILDING_LIMITS.passage[1]) : undefined;
   let workSpaces: WorkSpaces | undefined;
   if (b.workSpaces && typeof b.workSpaces === 'object') {
@@ -1719,6 +1733,7 @@ export function asBuilding(v: unknown): Building | null {
     sides,
     ...(wallThickness !== undefined && { wallThickness }),
     ...(doorKind !== undefined && { doorKind }),
+    ...(doorColour !== undefined && { doorColour }),
     ...(passageWidth !== undefined && { passageWidth }),
     ...(workSpaces !== undefined && { workSpaces }),
   };
@@ -1846,6 +1861,7 @@ export function draftFromSaved(
           wallThickness: building.wallThickness !== undefined ? t(building.wallThickness) : '',
           passageWidth: building.passageWidth !== undefined ? t(building.passageWidth) : '',
           doorKind: building.doorKind ?? '',
+          doorColour: building.doorColour ?? '',
           spCleaningL: building.workSpaces?.cleaning ? t(building.workSpaces.cleaning.l) : '',
           spCleaningW: building.workSpaces?.cleaning ? t(building.workSpaces.cleaning.w) : '',
           spGradingL: building.workSpaces?.grading ? t(building.workSpaces.grading.l) : '',
@@ -1862,7 +1878,7 @@ export function draftFromSaved(
             return [[f.x, sp?.x !== undefined ? t(sp.x) : ''], [f.y, sp?.y !== undefined ? t(sp.y) : '']];
           })) as typeof BLANK_SPOTS,
         }
-      : { length: '', width: '', height: '', door: blankDoor(), sides: '', wallThickness: '', passageWidth: '', doorKind: '', spCleaningL: '', spCleaningW: '', spGradingL: '', spGradingW: '', spPackingL: '', spPackingW: '', spMachineryL: '', spMachineryW: '', spDockL: '', spDockW: '', ...BLANK_SPOTS },
+      : { length: '', width: '', height: '', door: blankDoor(), sides: '', wallThickness: '', passageWidth: '', doorKind: '', doorColour: '', spCleaningL: '', spCleaningW: '', spGradingL: '', spGradingW: '', spPackingL: '', spPackingW: '', spMachineryL: '', spMachineryW: '', spDockL: '', spDockW: '', ...BLANK_SPOTS },
     chambers: groups.map((g) => {
       const s = g.size!;
       const o = outlineOf(s);

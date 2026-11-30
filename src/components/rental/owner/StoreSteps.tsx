@@ -17,7 +17,7 @@ import { DoorOpen, Layers, Map as MapIcon, Ruler, Store, Warehouse } from 'lucid
 import { Box, Choose, Problems, UnitSwitch, WallPicker } from '@/components/rental/owner/fields';
 import { StoreDrawing } from '@/components/rental/owner/StoreDrawing';
 import { firstStoreView, Preview3D } from '@/components/rental/owner/Preview3D';
-import { DOOR_KINDS, DOOR_KIND_TEXT, SPACE_DRAFT_FIELDS, SPACE_KEYS, SPACE_TEXT, getField, JK, JK_DISTRICTS, STATES, switchUnit, type DoorKind, type Issue, type Sides, type SpaceKey, type StoreDraft, type StoreModel } from '@/lib/coldStore';
+import { DOOR_COLOURS, DOOR_COLOUR_HEX, DOOR_COLOUR_TEXT, DOOR_KINDS, DOOR_KIND_TEXT, SPACE_DRAFT_FIELDS, SPACE_KEYS, SPACE_TEXT, getField, JK, JK_DISTRICTS, STATES, switchUnit, type DoorColour, type DoorKind, type Issue, type Sides, type SpaceKey, type StoreDraft, type StoreModel } from '@/lib/coldStore';
 
 /** What every step gets from the wizard. */
 export interface Kit {
@@ -166,6 +166,33 @@ function DoorKindPicker({ value, onChange }: { value: '' | DoorKind; onChange: (
   );
 }
 
+/** The colour of the chambers' sliding doors: one swatch per colour, so the 3D paints the doors as they are. */
+function DoorColourPicker({ value, onChange }: { value: '' | DoorColour; onChange: (v: DoorColour) => void }) {
+  const label = 'What colour are the chamber doors?';
+  return (
+    <fieldset className="space-y-2 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+      <legend className="sr-only">{label}</legend>
+      <p className="text-base font-semibold text-slate-900">{label}</p>
+      <p className="text-sm text-slate-700">The 3D view paints every chamber door this colour.</p>
+      <div role="radiogroup" aria-label={label} className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        {DOOR_COLOURS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={value === c}
+            onClick={() => onChange(c)}
+            className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-2 text-sm font-bold ring-2 transition ${value === c ? 'bg-forest-deep text-white shadow-md ring-forest' : 'bg-white text-slate-800 ring-slate-200 hover:ring-slate-400'}`}
+          >
+            <span aria-hidden className="h-5 w-5 shrink-0 rounded-md ring-1 ring-slate-900/20" style={{ backgroundColor: DOOR_COLOUR_HEX[c] }} />
+            {DOOR_COLOUR_TEXT[c]}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function BuildingStep({ kit, listingId = 'new' }: { kit: Kit; listingId?: string }) {
   // Beside the form: the live drawing or the live 3D, both rebuilt from what is typed, as it is typed.
   const [view, setView] = useState<'drawing' | '3d'>(firstStoreView);
@@ -205,6 +232,7 @@ export function BuildingStep({ kit, listingId = 'new' }: { kit: Kit; listingId?:
           </div>
           <DoorKindPicker value={draft.building.doorKind} onChange={(v) => kit.set('building.doorKind', v)} />
         </fieldset>
+        <DoorColourPicker value={draft.building.doorColour ?? ''} onChange={(v) => kit.set('building.doorColour', v)} />
         <div className="grid gap-5 sm:grid-cols-2">
           <KitBox kit={kit} field="building.wallThickness" label={`Insulated wall thickness (${u})`} number hint="How thick the cold-store panels are. Leave empty for the usual thickness." />
           <KitBox kit={kit} field="building.passageWidth" label={`Main forklift passage width (${u})`} number hint="How wide the passage from the main door is. Leave empty for the door's own width." />

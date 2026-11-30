@@ -25,14 +25,21 @@
     "file": "coldstore_kit.glb",
     "nodes": [
       "Kit_Apples_Cluster",
+      "Kit_BumpRail",
+      "Kit_BumpRail_Bracket",
+      "Kit_Column",
       "Kit_Crate_HDPE",
+      "Kit_Door_Leaf",
+      "Kit_Door_Window",
       "Kit_Evaporator",
+      "Kit_Light_Diffuser",
+      "Kit_Light_Housing",
       "Kit_Pallet_Bin",
       "Kit_Rack_Beam",
       "Kit_Rack_Post"
     ],
-    "bytes": 63592,
-    "sha256": "64b39fe30ed1f3c286e2eb2d7b5c55803e859ceff7d8ec1cd0c7c427381c4503"
+    "bytes": 152072,
+    "sha256": "f14095c5fa3c118f38c3cb546e93ff1cc6fb27f6615a5c6c369533eb4e171bf9"
   },
   "facility": {
     "file": "coldstore_facility_twin.glb",
@@ -45,5 +52,6 @@
     },
     "bytes": 172060,
     "sha256": "f91e112bbf27eb3738c13d48312983cb60bd7bf707ae5dbd1d554769cd6829c7"
-  }
+  },
+  "kit_generated_at": "2026-11-30T04:41:56+00:00"
 }
