@@ -141,9 +141,9 @@ export default async function HomePage() {
             {/* Real live platform counts — each shown only when its table answered and has something: a zero says nothing to a visitor. */}
             {[metrics.stores, metrics.lots, metrics.rates].some((n) => n != null && n > 0) && (
               <p className="mt-2.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-medium text-ink-soft sm:gap-x-4 sm:text-sm">
-                {metrics.stores != null && metrics.stores > 0 && <span><strong className="font-semibold text-ink">{fmt(metrics.stores)}</strong> cold stores listed</span>}
-                {metrics.lots != null && metrics.lots > 0 && <span><strong className="font-semibold text-ink">{fmt(metrics.lots)}</strong> produce lots on sale</span>}
-                {metrics.rates != null && metrics.rates > 0 && <span><strong className="font-semibold text-ink">{fmt(metrics.rates)}</strong> mandi rates posted today</span>}
+                {metrics.stores != null && metrics.stores > 0 && <span><strong className="font-semibold text-ink">{fmt(metrics.stores)}</strong> {metrics.stores === 1 ? 'cold store' : 'cold stores'} listed</span>}
+                {metrics.lots != null && metrics.lots > 0 && <span><strong className="font-semibold text-ink">{fmt(metrics.lots)}</strong> {metrics.lots === 1 ? 'produce lot' : 'produce lots'} on sale</span>}
+                {metrics.rates != null && metrics.rates > 0 && <span><strong className="font-semibold text-ink">{fmt(metrics.rates)}</strong> {metrics.rates === 1 ? 'mandi rate' : 'mandi rates'} posted today</span>}
               </p>
             )}
           </section>
@@ -233,14 +233,18 @@ function ToolCard({ id }: { id: ToolId }) {
       <Link href={primary.href} aria-label={primary.label} data-stretched className="absolute inset-0 z-10 rounded-3xl sm:hidden" />
 
       <div className="relative flex items-start justify-between gap-3">
-        <span data-depth className={`grid h-9 w-9 shrink-0 place-items-center rounded-full sm:h-10 sm:w-10 sm:rounded-xl ${theme.iconTile}`}>
-          <Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" aria-hidden />
+        <span data-depth className={`grid h-10 w-10 shrink-0 place-items-center rounded-full sm:h-10 sm:w-10 sm:rounded-xl ${theme.iconTile}`}>
+          <Icon className="h-5 w-5" aria-hidden />
         </span>
         {/* On a phone the tile is a third of the screen: the tag and the long text are left out. */}
         <span className={`hidden rounded-full px-2.5 py-0.5 text-[11px] font-semibold sm:inline ${theme.eyebrow}`}>{tool.eyebrow}</span>
       </div>
 
-      <h2 className="relative mt-1.5 font-display text-[12px] font-semibold leading-[1.15] tracking-tight text-ink sm:mt-3 sm:text-xl sm:leading-tight">{tool.title}</h2>
+      {/* A phone: the name is always two lines tall (a short name leaves the same room), so the three icons and names line up. */}
+      <h2 className="relative mt-2 line-clamp-2 h-[2.3em] font-display text-[12.5px] font-semibold leading-[1.15] tracking-tight text-ink sm:mt-3 sm:line-clamp-none sm:h-auto sm:text-xl sm:leading-tight">
+        <span className="sm:hidden">{tool.shortTitle}</span>
+        <span className="hidden sm:inline">{tool.title}</span>
+      </h2>
       <p className="relative mt-1.5 hidden text-sm leading-snug text-ink-soft sm:block">{tool.description}</p>
 
       {/* A phone: one small button and a small link under it. From 640 px the two buttons share the row equally and a long label wraps instead of running past the card. */}

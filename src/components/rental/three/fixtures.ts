@@ -181,7 +181,9 @@ export function buildFixtures(kit: Kit, scene: StoreScene, o: Origin): Fixtures 
   if (scene.building) {
     const hall = scene.hall;
     const H = scene.building.height;
-    ceiling(hall, H, mats.roof, 3);
+    // Seen from inside, the hall's ceiling is white insulated panels with the lights on it (the owner's corridor photo), not the
+    // brown underside of a roof.
+    ceiling(hall, H, mats.ceiling, 3);
     // Structural steel on the building's own grid (storeScene structureOf): H-columns stand with their
     // yellow base guards against the outer walls and at the chambers' outer corners — never in a door
     // opening, the passage, an aisle or a bin slot — and I-beams (0.8 ft deep, 0.5 ft flanges) span the
@@ -234,9 +236,11 @@ export function buildFixtures(kit: Kit, scene: StoreScene, o: Origin): Fixtures 
   const up = new T.Vector3(0, 1, 0);
   const fwd = new T.Vector3(0, 0, 1);
   const dir = new T.Vector3();
+  // The Blender passage parts (shared with the whole view: never disposed here).
+  const parts = kit.protos?.parts ?? null;
   const add = (geo: Geo, mat: Mat, count: number, set: (i: number) => void, parent: Obj = group) => {
     if (!count) {
-      geo.dispose();
+      if (!parts || !Object.values(parts).includes(geo)) geo.dispose();
       return;
     }
     const mesh = new T.InstancedMesh(geo, mat, count);
@@ -268,10 +272,23 @@ export function buildFixtures(kit: Kit, scene: StoreScene, o: Origin): Fixtures 
     q.identity();
     m4.compose(pos.set(l.x, l.y, l.z), q, l.alongX ? scl.set(l.len, 0.04, 0.09) : scl.set(0.09, 0.04, l.len));
   }, walkOnly);
-  add(new T.CylinderGeometry(0.3, 0.38, 0.12, 20), mats.lamp, bays.length, (i) => {
-    q.identity();
-    m4.compose(pos.set(bays[i].x, bays[i].y, bays[i].z), q, scl.set(1, 1, 1));
-  }, walkOnly);
+  if (parts) {
+    // Round LED lights as in the owner's corridor photo (Blender): a steel rim and driver on a short stem, the face glowing.
+    // Both at their real size, 0.6 m across; the rim's lip at the height the plain light hung at.
+    add(parts.lightHousing, mats.lampHousing, bays.length, (i) => {
+      q.identity();
+      m4.compose(pos.set(bays[i].x, bays[i].y - 0.06, bays[i].z), q, scl.set(0.6, 0.55, 0.6));
+    }, walkOnly);
+    add(parts.lightFace, mats.lamp, bays.length, (i) => {
+      q.identity();
+      m4.compose(pos.set(bays[i].x, bays[i].y - 0.064, bays[i].z), q, scl.set(0.54, 0.012, 0.54));
+    }, walkOnly);
+  } else {
+    add(new T.CylinderGeometry(0.3, 0.38, 0.12, 20), mats.lamp, bays.length, (i) => {
+      q.identity();
+      m4.compose(pos.set(bays[i].x, bays[i].y, bays[i].z), q, scl.set(1, 1, 1));
+    }, walkOnly);
+  }
   // Strip curtains: overlapping clear strips, 20 cm wide.
   const curtain = add(new T.BoxGeometry(1, 1, 1), mats.curtain, strips.length, (i) => {
     const s = strips[i];
@@ -280,9 +297,17 @@ export function buildFixtures(kit: Kit, scene: StoreScene, o: Origin): Fixtures 
   });
   if (curtain) curtain.renderOrder = 2;
 
-  // H-columns: two flanges and a web up to the beams, on a yellow-and-black base guard.
   const unit = () => new T.BoxGeometry(1, 1, 1);
   const FL = 0.3;
+  if (parts) {
+    // Square hollow-section columns painted blue on bolted base plates, as in the owner's corridor photo (Blender): the shaft
+    // 0.3 m square, up to the beams.
+    add(parts.column, mats.column, cols.length, (i) => {
+      q.identity();
+      m4.compose(pos.set(cols[i].x, 0, cols[i].z), q, scl.set(0.51, structTop, 0.51));
+    });
+  } else {
+  // H-columns: two flanges and a web up to the beams, on a yellow-and-black base guard.
   add(unit(), mats.steel, cols.length * 2, (i) => {
     const c = cols[i >> 1];
     q.identity();
@@ -296,6 +321,7 @@ export function buildFixtures(kit: Kit, scene: StoreScene, o: Origin): Fixtures 
     q.identity();
     m4.compose(pos.set(cols[i].x, 0.45, cols[i].z), q, scl.set(COLUMN, 0.9, COLUMN));
   });
+  }
   // Ceiling I-beams: top and bottom flange and the web, one draw each; walking only (like the roof).
   const FLANGE_T = 0.02;
   const beamPart = (y: number, h: number, across: number, mat: Mat) =>

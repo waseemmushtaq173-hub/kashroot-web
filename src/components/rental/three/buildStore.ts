@@ -16,14 +16,14 @@
  * loaded only when the 3D view opens.
  */
 import { PLACE_LOOK, type Look } from '@/components/rental/placeLook';
-import { binTexture, cartonTexture, chamberDoorTexture, concreteTexture, crateTexture, diamondTexture, fanTexture, ghostTexture, gratingTexture, labelCanvas, panelTexture, plaqueCanvas, plateTexture } from '@/components/rental/three/textures';
+import { binTexture, cartonTexture, concreteTexture, crateTexture, diamondTexture, doorPlateTexture, fanTexture, ghostTexture, gratingTexture, labelCanvas, panelTexture, plaqueCanvas, plateTexture } from '@/components/rental/three/textures';
 import type { Route } from '@/components/rental/walk/route';
 import { disposeMaterialSafely } from '@/components/rental/three/dispose';
 import { zoneEquipment } from '@/components/rental/three/equipment';
 import { buildFixtures } from '@/components/rental/three/fixtures';
-import type { ColdKitGeos } from '@/components/rental/three/coldKit';
+import { kitGeometries, type ColdKitGeos } from '@/components/rental/three/coldKit';
 import { type Kind, midOf, type Rect, rowPlates, type Seg, segLength, type StoreScene, ZONE_LOOK } from '@/components/rental/three/storeScene';
-import { DOOR_KIND_TEXT, countText } from '@/lib/coldStore';
+import { DOOR_COLOUR_HEX, DOOR_KIND_TEXT, countText } from '@/lib/coldStore';
 import { showLength } from '@/lib/coldLayout';
 
 type Three = typeof import('three');
@@ -69,7 +69,7 @@ export interface Kit {
   protos: ColdKitGeos | null;
   /** `wall` / `chamberWall` solid, `wallNear` / `chamberNear` see-through (the walls between the camera and the inside). */
   mats: Record<
-    | 'bin' | 'crate' | 'doorYellow' | 'binEmpty' | 'crateEmpty' | 'carton' | 'ghostOn' | 'tile' | 'hall' | 'yard' | 'apron' | 'walk' | 'passage' | 'stripe' | 'chamberFloor' | 'wall' | 'wallNear' | 'chamberWall' | 'chamberNear' | 'door' | 'leaf' | 'deck' | 'beam' | 'glass' | 'hit' | 'shutter'
+    | 'bin' | 'crate' | 'binEmpty' | 'crateEmpty' | 'carton' | 'ghostOn' | 'tile' | 'hall' | 'yard' | 'apron' | 'walk' | 'passage' | 'stripe' | 'chamberFloor' | 'wall' | 'wallNear' | 'chamberWall' | 'chamberNear' | 'door' | 'leaf' | 'deck' | 'beam' | 'glass' | 'hit' | 'shutter'
     // The machines and fittings (three/fixtures).
     | 'ceiling' | 'roof' | 'chamberRoof' | 'lamp' | 'cooler' | 'fan' | 'guard' | 'pipe' | 'copper' | 'curtain' | 'condenser'
     // Structure and finishes: structural steel, galvanised kick-plate, black rubber (gaskets, floor coving).
@@ -79,7 +79,10 @@ export interface Kit {
     | 'wainscot' | 'wainscotNear' | 'trim' | 'paint' | 'gold' | 'timber' | 'guide'
     // Real-world finishes (the photos of working stores): stainless steel, white machine casing, safety yellow, a grey
     // control enclosure with its push buttons, and what people and forklifts wear / are painted.
-    | 'apple' | 'stainless' | 'machineWhite' | 'safety' | 'enclosure' | 'btnGreen' | 'btnRed' | 'beltDark' | 'vest' | 'shirt' | 'trousers' | 'skin' | 'helmet' | 'forkliftBody',
+    | 'apple' | 'stainless' | 'machineWhite' | 'safety' | 'enclosure' | 'btnGreen' | 'btnRed' | 'beltDark' | 'vest' | 'shirt' | 'trousers' | 'skin' | 'helmet' | 'forkliftBody'
+    // The passage of a modern store (the owner's corridor photo): the chamber doors' painted leaves (the colour the owner
+    // chose), white window frames round dark glass, red guard rails on galvanised brackets, blue columns, round lights.
+    | 'leafPaint' | 'windowFrame' | 'windowGlass' | 'bumpRed' | 'bracket' | 'column' | 'lampHousing',
     Mat
   >;
   edge: InstanceType<Three['LineBasicMaterial']>;
@@ -201,8 +204,9 @@ export function makeKit(T: Three, phone: boolean, protos: ColdKitGeos | null = n
     // The compound: orchard green round the building, dark asphalt where the trucks stand.
     yard: new T.MeshStandardMaterial({ color: '#8A9777', roughness: 1 }),
     apron: new T.MeshStandardMaterial({ color: '#656C72', roughness: 0.95 }),
-    walk: new T.MeshStandardMaterial({ color: '#EAB308', roughness: 1, transparent: true, opacity: 0.3, depthWrite: false }),
-    passage: new T.MeshStandardMaterial({ color: '#EAB308', roughness: 1, transparent: true, opacity: 0.22, depthWrite: false }),
+    walk: new T.MeshStandardMaterial({ color: '#EAB308', roughness: 1, transparent: true, opacity: 0.1, depthWrite: false }),
+    // The walkway between its yellow lines: only a hint of a tint (a real passage is the bare floor between painted lines).
+    passage: new T.MeshStandardMaterial({ color: '#EAB308', roughness: 1, transparent: true, opacity: 0.07, depthWrite: false }),
     stripe: new T.MeshStandardMaterial({ color: '#eab308', roughness: 0.8 }),
     chamberFloor: new T.MeshStandardMaterial({ map: tex.concrete, color: '#C2C8CC', roughness: 0.42, metalness: 0.06 }),
     // Insulated PUF sandwich panels: warm champagne-silver (#D5CEC2), a seam every 4 ft (the wall's UV repeat is one panel).
@@ -224,7 +228,6 @@ export function makeKit(T: Three, phone: boolean, protos: ColdKitGeos | null = n
     // Door frames and posts: brushed stainless, as in the photos (no orange); the leaf: white insulated sheet.
     door: new T.MeshStandardMaterial({ color: '#BFC7CE', roughness: 0.32, metalness: phone ? 0.4 : 0.75 }),
     leaf: new T.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.42, metalness: 0.04 }),
-    doorYellow: new T.MeshStandardMaterial({ color: '#EEF1F3', roughness: 0.4, metalness: 0.05 }),
     deck: new T.MeshStandardMaterial({ map: tex.grating, roughness: 0.45, ...see, opacity: 1, metalness: phone ? 0.15 : 0.4 }),
     // Racking and deck beams: forest green powder coat (was blue).
     beam: new T.MeshStandardMaterial({ color: '#2A62A8', roughness: 0.42, metalness: galv }),
@@ -242,7 +245,8 @@ export function makeKit(T: Three, phone: boolean, protos: ColdKitGeos | null = n
     guard: new T.MeshStandardMaterial({ color: '#4A545E', roughness: 0.3, metalness: phone ? 0.4 : 0.75 }),
     pipe: new T.MeshStandardMaterial({ color: '#1f2937', roughness: 0.95 }),
     copper: new T.MeshStandardMaterial({ color: '#b87333', roughness: 0.28, metalness: phone ? 0.5 : 0.75 }),
-    curtain: new T.MeshStandardMaterial({ color: '#cbe8f6', transparent: true, opacity: 0.3, roughness: 0.15, depthWrite: false, side: T.DoubleSide }),
+    // Clear PVC strips: barely tinted, as real ones are (at 0.3 a blue veil greyed out everything seen through a doorway).
+    curtain: new T.MeshStandardMaterial({ color: '#e3f1f6', transparent: true, opacity: 0.12, roughness: 0.1, depthWrite: false, side: T.DoubleSide }),
     condenser: new T.MeshStandardMaterial({ color: '#d5dbe2', roughness: 0.38, metalness: phone ? 0.2 : 0.5 }),
     // Structural H-columns and beams: dark charcoal steel.
     steel: new T.MeshStandardMaterial({ color: '#5C656E', roughness: 0.5, metalness: phone ? 0.3 : 0.55 }),
@@ -262,6 +266,14 @@ export function makeKit(T: Three, phone: boolean, protos: ColdKitGeos | null = n
     skin: new T.MeshStandardMaterial({ color: '#D9A982', roughness: 0.8 }),
     helmet: new T.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.5 }),
     forkliftBody: new T.MeshStandardMaterial({ color: '#F2B705', roughness: 0.5, metalness: 0.1 }),
+    // Painted steel skin of an insulated door: its colour is set per store (buildShell, from the owner's choice).
+    leafPaint: new T.MeshStandardMaterial({ color: '#1C4FA3', roughness: 0.42, metalness: 0 }),
+    windowFrame: new T.MeshStandardMaterial({ color: '#F4F6F8', roughness: 0.38, metalness: 0.05 }),
+    windowGlass: new T.MeshStandardMaterial({ color: '#16202A', roughness: 0.06, metalness: phone ? 0.2 : 0.6 }),
+    bumpRed: new T.MeshStandardMaterial({ color: '#B3161C', roughness: 0.38, metalness: 0 }),
+    bracket: new T.MeshStandardMaterial({ color: '#A9B1B8', roughness: 0.35, metalness: phone ? 0.4 : 0.8 }),
+    column: new T.MeshStandardMaterial({ color: '#1C4FA3', roughness: 0.45, metalness: 0 }),
+    lampHousing: new T.MeshStandardMaterial({ color: '#D3D8DD', roughness: 0.3, metalness: phone ? 0.3 : 0.7 }),
   };
   const edge = new T.LineBasicMaterial({ color: '#334155', transparent: true, opacity: 0.55 });
   const edgeOn = new T.LineBasicMaterial({ color: '#3730A3' });
@@ -279,7 +291,8 @@ export function makeKit(T: Three, phone: boolean, protos: ColdKitGeos | null = n
       photo.anisotropy = phone ? 1 : 4;
       photoFloor = photo;
       mats.hall.map = photo;
-      mats.hall.color.set('#C9CFD3');
+      // Mid-grey sealed concrete, as in the owner's corridor photo (a near-white floor made the whole passage look washed out).
+      mats.hall.color.set('#AEB3B6');
       mats.chamberFloor.map = photo;
       mats.chamberFloor.color.set('#D2D7DA');
       mats.hall.needsUpdate = true;
@@ -302,7 +315,7 @@ export function makeKit(T: Three, phone: boolean, protos: ColdKitGeos | null = n
       photoFloor?.dispose();
       unitBox.dispose();
       for (const g of geos.values()) g.dispose();
-      if (protos) for (const g of Object.values(protos)) g.dispose();
+      if (protos) for (const g of kitGeometries(protos)) g.dispose();
       for (const m of Object.values(mats)) m.dispose();
       edge.dispose();
       edgeOn.dispose();
@@ -364,7 +377,7 @@ function sliceMesh<T>(o: {
 
 /** Free everything a group made for itself (not the kit's shared parts). */
 export function disposeGroup(T: Three, kit: Kit, g: Obj) {
-  const shared = new Set<unknown>([...Object.values(kit.mats), kit.edge, kit.edgeOn, kit.unitBox, ...kit.textures]);
+  const shared = new Set<unknown>([...Object.values(kit.mats), kit.edge, kit.edgeOn, kit.unitBox, ...kit.textures, ...(kit.protos ? kitGeometries(kit.protos) : [])]);
   g.traverse((o) => {
     // An instanced mesh's own per-instance data; its shape and look below, unless shared.
     if (o instanceof T.InstancedMesh) o.dispose();
@@ -491,6 +504,10 @@ export function faceWalls(kit: Kit, walls: Mesh[], eye: { x: number; z: number }
 /** Everything that does not change while farmers choose places. */
 export function buildShell(kit: Kit, scene: StoreScene, o: Origin): Shell {
   const { T, mats } = kit;
+  // The Blender passage parts (null: the kit did not load, or is an older one without them).
+  const parts = kit.protos?.parts ?? null;
+  // The chamber doors wear the colour the owner chose; unsaid, blue (the commonest, as in the owner's corridor photo).
+  (mats.leafPaint as InstanceType<Three['MeshStandardMaterial']>).color.set(DOOR_COLOUR_HEX[scene.building?.doorColour ?? 'blue']);
   const group = new T.Group();
   const hits: Mesh[] = [];
   const outlines: Shell['outlines'] = [];
@@ -826,6 +843,15 @@ export function buildShell(kit: Kit, scene: StoreScene, o: Origin): Shell {
         const py = dm.y + (along ? 0 : a) - c.inward.y * out;
         return box(along ? l : d, h, along ? d : l, wx(o, px), y, wz(o, py), mat);
       };
+      /** A Blender kit part on the door's wall, like onDoor, its foot at `y0`: `l` along the wall, `h` up, `d` out from it. */
+      const onDoorPart = (geo: Geo, a: number, out: number, y0: number, l: number, h: number, d: number, mat: Mat) => {
+        const m = new T.Mesh(geo, mat);
+        m.scale.set(l, h, d);
+        if (!along) m.rotation.y = Math.PI / 2;
+        m.position.set(wx(o, dm.x + (along ? a : 0) - c.inward.x * out), y0, wz(o, dm.y + (along ? 0 : a) - c.inward.y * out));
+        group.add(m);
+        return m;
+      };
       // The perimeter rubber gasket inside the frame: both jambs and the head, so the closed leaf seals on it.
       for (const sgn of [-1, 1]) onDoor(sgn * (dw / 2 - 0.1), 0, (c.doorH - 0.15) / 2, 0.05, c.doorH - 0.15, 0.17, mats.rubber);
       onDoor(0, 0, c.doorH - 0.11, Math.max(0.1, dw - 0.2), 0.05, 0.17, mats.rubber);
@@ -837,17 +863,28 @@ export function buildShell(kit: Kit, scene: StoreScene, o: Origin): Shell {
         const out = 0.16;
         const lx = dm.x + (along ? shiftBy : 0) - c.inward.x * out;
         const ly = dm.y + (along ? 0 : shiftBy) - c.inward.y * out;
-        box(along ? dw : 0.1, c.doorH, along ? 0.1 : dw, wx(o, lx), c.doorH / 2, wz(o, ly), mats.doorYellow);
-        // The leaf's face as seen from the passage: the blue number badge and the warning triangle.
-        const face = new T.Mesh(new T.PlaneGeometry(dw, c.doorH), new T.MeshBasicMaterial({ map: chamberDoorTexture(T, c.no ?? c.index + 1, c.doorH / dw, accent) }));
-        face.position.set(wx(o, lx - c.inward.x * 0.06), c.doorH / 2, wz(o, ly - c.inward.y * 0.06));
-        face.rotation.y = Math.atan2(-c.inward.x, c.inward.y);
-        add(face);
-        // The acrylic CA viewing window port in the leaf, in a black rubber surround.
-        const wy = Math.min(1.6, c.doorH * 0.62);
-        onDoor(shiftBy, out, wy, 0.46, 0.56, 0.115, mats.rubber);
-        const glass = onDoor(shiftBy, out, wy, 0.38, 0.48, 0.13, mats.glass);
-        glass.renderOrder = 2;
+        // The insulated leaf in the colour the owner chose, as in the corridor photo: the Blender leaf (bevelled edges, a raised
+        // edge profile and a stiffening rib on both faces) sized to the owner's door, or a plain slab when the kit did not load.
+        if (parts) onDoorPart(parts.leaf, shiftBy, out, 0, dw, c.doorH, 0.12, mats.leafPaint);
+        else box(along ? dw : 0.1, c.doorH, along ? 0.1 : dw, wx(o, lx), c.doorH / 2, wz(o, ly), mats.leafPaint);
+        // The vision window: a white frame round dark glass, at eye height.
+        const wy = Math.min(1.6, c.doorH * 0.6);
+        if (parts) onDoorPart(parts.window, shiftBy, out, wy - 0.35, 0.55, 0.7, 0.15, mats.windowFrame);
+        else onDoor(shiftBy, out, wy, 0.55, 0.7, 0.14, mats.windowFrame);
+        onDoor(shiftBy, out, wy, 0.43, 0.58, 0.135, mats.windowGlass);
+        // The chamber's number on a white plate above the window (lit like the leaf, not a flat sticker), so a farmer finds
+        // "Chamber 2" from down the passage.
+        const plateY = Math.min(c.doorH - 0.3, wy + 0.64);
+        const plate = new T.Mesh(new T.PlaneGeometry(0.42, 0.42), new T.MeshStandardMaterial({ map: doorPlateTexture(T, c.no ?? c.index + 1, accent), roughness: 0.5 }));
+        plate.position.set(wx(o, lx - c.inward.x * 0.075), plateY, wz(o, ly - c.inward.y * 0.075));
+        plate.rotation.y = Math.atan2(-c.inward.x, c.inward.y);
+        add(plate);
+        // A red guard rail across the leaf at hip height on two galvanised brackets, as on the doors in the photo.
+        const railY = Math.min(0.95, c.doorH * 0.3);
+        if (parts) {
+          onDoorPart(parts.rail, shiftBy, out + 0.165, railY - 0.05, dw * 0.8, 0.1, 0.1, mats.bumpRed);
+          for (const b of [-0.32, 0.32]) onDoorPart(parts.bracket, shiftBy + b * dw, out + 0.11, railY - 0.07, 0.1, 0.14, 0.12, mats.bracket);
+        } else onDoor(shiftBy, out + 0.14, railY, dw * 0.8, 0.09, 0.09, mats.bumpRed);
         // A stainless pull handle on the leaf's leading edge, and the two hanger rollers on the track above it.
         onDoor(shiftBy - side * (dw / 2 - 0.14), out + 0.05, Math.min(1.05, c.doorH * 0.45), 0.045, 0.5, 0.06, mats.stainless);
         for (const ro of [-0.3, 0.3]) onDoor(shiftBy + ro * dw, out + 0.03, c.doorH + 0.02, 0.1, 0.1, 0.07, mats.rubber);

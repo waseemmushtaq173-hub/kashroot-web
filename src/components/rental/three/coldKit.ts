@@ -4,7 +4,8 @@
  * coldstore_kit.glb (scripts/blender_generate_coldstore.py, Blender
  * 5.2.3 LTS) holds six real-world prototypes — the ventilated HDPE crate,
  * the wooden pallet bin, the booked-crate apple crown, the rack post and
- * beam and the triple-fan evaporator. Every proto is cloned and squeezed
+ * beam and the triple-fan evaporator — and the passage parts of a modern store (a sliding door's leaf and window frame, a red
+ * guard rail and its bracket, a square column, a round ceiling light). Every proto is cloned and squeezed
  * into the unit cube (centred on X/Z, standing on Y=0): meshes that draw
  * with a unit-box matrix keep working, they just stop looking like cubes.
  *
@@ -28,9 +29,38 @@ export interface ColdKitGeos {
   post: KitGeo;
   beam: KitGeo;
   evap: KitGeo;
+  /** The passage parts (the owner's corridor photo), when the kit carries them all; each squeezed into the unit cube like the
+   *  protos, and sized in the scene to the owner's own measurements. */
+  parts: PassageParts | null;
 }
 
-type ProtoKey = keyof ColdKitGeos;
+/** A sliding door's leaf and window frame, a guard rail and its bracket, a column, and a round ceiling light (rim and glowing face). */
+export interface PassageParts {
+  leaf: KitGeo;
+  window: KitGeo;
+  rail: KitGeo;
+  bracket: KitGeo;
+  column: KitGeo;
+  lightHousing: KitGeo;
+  lightFace: KitGeo;
+}
+
+const PART_NODE: Record<keyof PassageParts, RegExp> = {
+  leaf: /^Kit_Door_Leaf$/,
+  window: /^Kit_Door_Window$/,
+  rail: /^Kit_BumpRail$/,
+  bracket: /^Kit_BumpRail_Bracket$/,
+  column: /^Kit_Column$/,
+  lightHousing: /^Kit_Light_Housing$/,
+  lightFace: /^Kit_Light_Diffuser$/,
+};
+
+/** Every geometry in a kit (the parts too), for disposing. */
+export function kitGeometries(k: ColdKitGeos): KitGeo[] {
+  return [k.crate, k.bin, k.apples, k.post, k.beam, k.evap, ...(k.parts ? Object.values(k.parts) : [])];
+}
+
+type ProtoKey = Exclude<keyof ColdKitGeos, 'parts'>;
 
 /** Node names exactly as the Blender script exports them. */
 const NODE: Record<ProtoKey, RegExp> = {
@@ -82,14 +112,21 @@ export async function loadColdKitGeo(
           new GLTFLoader().parse(buf, '', (g: { scene: Three.Group }) => ok(g), (e: unknown) => bad(e instanceof Error ? e : new Error('kit parse'))),
         );
         const found: Partial<Record<ProtoKey, KitGeo>> = {};
+        const parts: Partial<Record<keyof PassageParts, KitGeo>> = {};
         gltf.scene.traverse((o) => {
           const mesh = o as unknown as Three.Mesh;
           if (!mesh.isMesh) return;
           for (const key of Object.keys(NODE) as ProtoKey[]) {
             if (NODE[key].test(o.name) && !found[key]) found[key] = (mesh.geometry as KitGeo).clone();
           }
+          for (const key of Object.keys(PART_NODE) as (keyof PassageParts)[]) {
+            if (PART_NODE[key].test(o.name) && !parts[key]) parts[key] = (mesh.geometry as KitGeo).clone();
+          }
         });
         if (!found.crate || !found.bin || !found.apples || !found.post || !found.beam || !found.evap) return null;
+        // The passage parts are all or nothing: an older kit without them keeps the scene's own shapes for those.
+        const allParts = (Object.keys(PART_NODE) as (keyof PassageParts)[]).every((k) => parts[k]);
+        if (!allParts) for (const g of Object.values(parts)) g?.dispose();
         return {
           crate: squeeze(found.crate),
           bin: squeeze(found.bin),
@@ -97,6 +134,9 @@ export async function loadColdKitGeo(
           post: squeeze(found.post),
           beam: squeeze(found.beam),
           evap: squeeze(found.evap),
+          parts: allParts
+            ? (Object.fromEntries((Object.keys(PART_NODE) as (keyof PassageParts)[]).map((k) => [k, squeeze(parts[k]!)])) as unknown as PassageParts)
+            : null,
         } satisfies ColdKitGeos;
       })(),
       timeoutMs,

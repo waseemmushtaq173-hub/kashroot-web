@@ -90,13 +90,28 @@ export async function inspect(page: Page): Promise<Report> {
     // 4. No two things on top of each other.
     interface Atom { el: Element; t: string; l: number; r: number; top: number; bottom: number }
     const atoms: Atom[] = [];
+    // Text a box hides on purpose (a two-line clamp, overflow hidden) is not on the screen: only the part inside every clipping
+    // box around it counts.
+    const clipOf = (el: Element) => {
+      let c = { l: -Infinity, r: Infinity, top: -Infinity, bottom: Infinity };
+      for (let p: Element | null = el; p && p !== document.body; p = p.parentElement) {
+        if (!/(hidden|clip)/.test(getComputedStyle(p).overflowY)) continue;
+        const b = p.getBoundingClientRect();
+        c = { l: Math.max(c.l, b.left), r: Math.min(c.r, b.right), top: Math.max(c.top, b.top), bottom: Math.min(c.bottom, b.bottom) };
+      }
+      return c;
+    };
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       const el = n.parentElement;
       if (!el || !(n.nodeValue ?? '').trim() || !shown(el) || decorative(el) || floating(el)) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
-      for (const r of range.getClientRects()) if (r.width > 2 && r.height > 2) atoms.push({ el, t: (n.nodeValue ?? '').trim().slice(0, 28), l: r.left, r: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY });
+      const c = clipOf(el);
+      for (const raw of range.getClientRects()) {
+        const r = { left: Math.max(raw.left, c.l), right: Math.min(raw.right, c.r), top: Math.max(raw.top, c.top), bottom: Math.min(raw.bottom, c.bottom) };
+        if (r.right - r.left > 2 && r.bottom - r.top > 2) atoms.push({ el, t: (n.nodeValue ?? '').trim().slice(0, 28), l: r.left, r: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY });
+      }
     }
     for (const el of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea')) {
       if (!shown(el) || decorative(el) || floating(el)) continue;

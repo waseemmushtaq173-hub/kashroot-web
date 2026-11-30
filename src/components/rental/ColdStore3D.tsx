@@ -703,8 +703,9 @@ export function ColdStore3D({
       }
       // Filmic tone mapping and sRGB output: the same pixels, but light rolls
       // off the way eyes expect, so steel, paint and apples read solid.
-      renderer.toneMapping = T.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.05;
+      // Neutral tone mapping keeps paint the colour it is (ACES pushed the blue doors toward violet and washed whites out).
+      renderer.toneMapping = T.NeutralToneMapping;
+      renderer.toneMappingExposure = 1;
       renderer.outputColorSpace = T.SRGBColorSpace;
       // Soft sun shadows on a laptop only: one extra draw pass per light is too
       // much for a phone, which keeps the flat, even look.
@@ -754,7 +755,10 @@ export function ColdStore3D({
       controls.minDistance = 2;
       controls.screenSpacePanning = false;
 
-      world3.add(new T.HemisphereLight('#ffffff', '#94a3b8', 1.9));
+      // Sky light: strong from outside (the roof is off); much softer when walking, where the lights inside carry the room and
+      // give it shading — at full strength it lit every wall the same and the passage looked washed out.
+      const sky = new T.HemisphereLight('#ffffff', '#b8b6ae', 1.9);
+      world3.add(sky);
       const sun = new T.DirectionalLight('#fff7ed', 1.6);
       sun.position.set(-40, 80, 55);
       if (withShadows) {
@@ -779,7 +783,7 @@ export function ColdStore3D({
       // chamber or the grading / packaging hall — so every chamber is brightly lit where you are.
       // The count never changes (no shader recompiles); both stay dark outside the walk.
       const walkLamps = [0, 1].map(() => {
-        const l = new T.PointLight('#f5faff', 0, 18, 1.5);
+        const l = new T.PointLight('#fffaf2', 0, 18, 1.5);
         world3.add(l);
         return l;
       });
@@ -814,8 +818,8 @@ export function ColdStore3D({
           }
         });
       };
-      // Walking: a light haze gives the long rooms their depth.
-      const haze = new T.Fog('#DCE9E6', 14, 70);
+      // Walking: a faint, neutral haze far down the long rooms for depth (it began 14 m away and turned everything milky).
+      const haze = new T.Fog('#E4E8EB', 40, 160);
       const root = new T.Group();
       world3.add(root);
       let shell: Shell | null = null;
@@ -1429,6 +1433,10 @@ export function ColdStore3D({
         // Ceilings, roof and lights only when walking: from outside the roof is off so you can look in.
         if (shell) shell.walkOnly.visible = mode3 === 'walk';
         world3.fog = mode3 === 'walk' ? haze : null;
+        sky.intensity = mode3 === 'walk' ? 0.8 : 1.9;
+        renderer.toneMappingExposure = mode3 === 'walk' ? 0.9 : 1;
+        // Indoors the studio reflections stay faint: at the grazing angles down a passage they washed the painted doors white.
+        if (world3.environment) world3.environmentIntensity = mode3 === 'walk' ? 0.12 : 0.35;
         if (mode3 === 'walk' && shown) {
           // The room the walker is in sets how high the luminaires hang: under its ceiling, or under the deck above.
           const ci = me.inside >= 0 ? me.inside : chamberAt(shown, me);
@@ -1440,7 +1448,7 @@ export function ColdStore3D({
           [0, 1].forEach((i) => {
             const reach = i * 5;
             walkLamps[i].position.set(wx(origin, me.x + Math.cos(me.heading) * reach), hang, wz(origin, me.y + Math.sin(me.heading) * reach));
-            walkLamps[i].intensity = i === 0 ? 40 : 28;
+            walkLamps[i].intensity = i === 0 ? 46 : 34;
           });
         } else for (const l of walkLamps) l.intensity = 0;
         if (labelsWalk !== (mode3 === 'walk')) {

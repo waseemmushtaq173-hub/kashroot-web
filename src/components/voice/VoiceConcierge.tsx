@@ -333,11 +333,11 @@ export function VoiceConcierge({ compact = false, autoListen = false, onNavigate
 
         <div className="min-w-0">
           <div ref={listRef} className={`${compact ? 'max-h-64' : 'max-h-80'} min-h-[9rem] space-y-3 overflow-y-auto rounded-2xl bg-slate-50/80 p-3 ring-1 sm:p-4 ring-slate-900/5`} aria-live="polite">
-            {/* A phone shows the first three example questions; the rest are for wider screens. */}
+            {/* A phone shows the first three example questions, each the full width (a tidy list, not pills of three sizes); the rest are for wider screens. */}
             {turns.length === 0 && !interim && !card && (
               <div role="group" aria-label="Try saying" className="flex flex-wrap gap-1.5 max-sm:[&>button:nth-child(n+4)]:hidden sm:gap-2">
                 {suggestions.map((s) => (
-                  <button key={s.text} type="button" dir={s.dir ?? rtl} lang={s.dir ? undefined : langAttr(lang)} onClick={() => send(s.text)} className="min-h-11 cursor-pointer rounded-full bg-white px-3 py-1.5 text-[13px] text-slate-700 ring-1 sm:text-sm ring-slate-900/10 transition hover:bg-amber-50 hover:ring-amber-300">
+                  <button key={s.text} type="button" dir={s.dir ?? rtl} lang={s.dir ? undefined : langAttr(lang)} onClick={() => send(s.text)} className="min-h-11 cursor-pointer rounded-full bg-white px-4 py-1.5 text-start text-[13px] text-slate-700 ring-1 max-sm:w-full sm:px-3 sm:text-sm ring-slate-900/10 transition hover:bg-amber-50 hover:ring-amber-300">
                     {s.text}
                   </button>
                 ))}

@@ -24,6 +24,10 @@ export interface PortalCardItem {
   purpose: string;
   href: string;
   actionLabel: string;
+  /** The same action in one or two words, for the small phone tile's button (it must fit one line on a 320 px screen). */
+  shortAction: string;
+  /** The name on the small phone tile, one line. */
+  shortName: string;
   iconName: string;
   emoji: string;
   /** One word for the gold badge on the homepage card: what the portal is for. */
@@ -38,6 +42,8 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     purpose: 'List harvest lots, manage orchard health, track season schedules, and receive escrow payouts.',
     href: '/farmer/dashboard',
     actionLabel: 'Open Farmer Portal',
+    shortAction: 'Open',
+    shortName: 'Farmer',
     iconName: 'Sprout',
     emoji: '🌳',
     tag: 'Grow',
@@ -49,6 +55,8 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     purpose: 'Browse verified orchard produce, compare grades and box weights, and order with escrow protection.',
     href: '/buyer/dashboard',
     actionLabel: 'Open Buyer Portal',
+    shortAction: 'Open',
+    shortName: 'Buyer',
     iconName: 'ShoppingBag',
     emoji: '📦',
     tag: 'Source',
@@ -60,6 +68,8 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     purpose: 'Explore orchard tractors, sprayers, harvesters, irrigation systems, and technical specifications.',
     href: '/kissan-tools/dashboard',
     actionLabel: 'Explore Equipment',
+    shortAction: 'Explore',
+    shortName: 'Kissan Tools',
     iconName: 'Wrench',
     emoji: '🚜',
     tag: 'Equip',
@@ -71,6 +81,8 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     purpose: 'Inspect chambers, check live crate and bin capacity, and reserve cold storage space online.',
     href: '/rental/dashboard',
     actionLabel: 'Book Cold Storage',
+    shortAction: 'Book',
+    shortName: 'Cold Storage',
     iconName: 'Snowflake',
     emoji: '❄️',
     tag: 'Store',
@@ -82,6 +94,8 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     purpose: 'Monitor live shipment routes, vehicle location, covered distance, and delivery ETA.',
     href: '/tracking',
     actionLabel: 'Track Shipments',
+    shortAction: 'Track',
+    shortName: 'Tracking',
     iconName: 'Truck',
     emoji: '🚛',
     tag: 'Track',
@@ -93,6 +107,8 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     purpose: 'Manage certified seeds, fertilizers, pesticides, agricultural supplies, and dealer orders.',
     href: '/dealer/dashboard',
     actionLabel: 'Open Dealer Portal',
+    shortAction: 'Open',
+    shortName: 'Agro-dealer',
     iconName: 'Store',
     emoji: '🧪',
     tag: 'Supply',
@@ -104,6 +120,8 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     purpose: 'Access crop advisories, soil diagnostics, disease management guides, and expert consultations.',
     href: '/expert',
     actionLabel: 'View Crop Advisory',
+    shortAction: 'Open',
+    shortName: 'Advisory',
     iconName: 'BookOpenCheck',
     emoji: '🌿',
     tag: 'Advise',
@@ -115,6 +133,8 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     purpose: 'Check daily mandi rates, compare regional market trends, and connect with verified traders.',
     href: '/trader/dashboard',
     actionLabel: 'Open Mandi Desk',
+    shortAction: 'Open',
+    shortName: 'Mandi Helpers',
     iconName: 'BarChart3',
     emoji: '📈',
     tag: 'Trade',

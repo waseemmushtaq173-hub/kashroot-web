@@ -14,6 +14,23 @@
 #       Kit_Rack_Post              galvanised C-profile upright
 #       Kit_Rack_Beam              C-profile load beam (one bay)
 #       Kit_Evaporator             triple-fan ceiling evaporator
+#     and the parts of a modern cold-store passage (the owner's photo: blue
+#     sliding chamber doors with vision windows, red guard rails, blue
+#     columns, round ceiling lights). The web sizes each one to the owner's
+#     own measurements; the colours are set in the web (the leaf takes the
+#     door colour the owner chose):
+#       Kit_Door_Leaf              insulated sliding leaf, bevelled edges and
+#                                  a raised edge profile on both faces
+#       Kit_Door_Window            the vision window's frame (glass is the web's)
+#       Kit_BumpRail               the round guard-rail tube, along X
+#       Kit_BumpRail_Bracket       one wall bracket for it
+#       Kit_Column                 square hollow-section column on a bolted base plate
+#       Kit_Light_Housing          a round LED ceiling light's rim, body and stem
+#       Kit_Light_Diffuser         its glowing face
+#
+#   blender --background --python scripts/blender_generate_coldstore.py -- --kit-only <out-dir>
+#   (or plain python with the bpy module) rewrites only the kit and the kit
+#   part of the metadata.
 #   coldstore_facility_twin.glb    a generic reference facility (corridor, one
 #                                  wooden-bin chamber, one blue-crate chamber,
 #                                  machinery bay, CA door) built from shared
@@ -50,6 +67,13 @@ REQUIRED_KIT_NODES = (
     "Kit_Rack_Post",
     "Kit_Rack_Beam",
     "Kit_Evaporator",
+    "Kit_Door_Leaf",
+    "Kit_Door_Window",
+    "Kit_BumpRail",
+    "Kit_BumpRail_Bracket",
+    "Kit_Column",
+    "Kit_Light_Housing",
+    "Kit_Light_Diffuser",
 )
 
 
@@ -82,6 +106,13 @@ def init_materials():
         "machinery": make_mat("Mat_Grading_Washing_Line", (0.14, 0.48, 0.36), 0.65, 0.32),
         "corridor_paint": make_mat("Mat_Corridor_Yellow", (0.92, 0.70, 0.03), 0.0, 0.5),
         "bay_paint": make_mat("Mat_Bay_Teal", (0.06, 0.46, 0.43), 0.0, 0.6),
+        "door_leaf": make_mat("Mat_Door_Leaf_Blue", (0.07, 0.22, 0.62), 0.05, 0.38),
+        "window_frame": make_mat("Mat_Window_Frame_White", (0.93, 0.94, 0.95), 0.0, 0.4),
+        "bump_red": make_mat("Mat_Bump_Rail_Red", (0.72, 0.05, 0.06), 0.1, 0.35),
+        "bracket": make_mat("Mat_Bracket_Galvanised", (0.62, 0.65, 0.68), 0.8, 0.35),
+        "column_blue": make_mat("Mat_Column_Blue", (0.08, 0.24, 0.62), 0.25, 0.4),
+        "light_body": make_mat("Mat_Light_Housing", (0.80, 0.82, 0.84), 0.6, 0.35),
+        "light_face": make_mat("Mat_Light_Diffuser", (1.0, 1.0, 1.0), 0.0, 0.2),
     }
 
 
@@ -245,6 +276,147 @@ def build_rack_beam(name, span_m=1.32, height_m=0.063, mat=None):
 
 
 # ---------------------------------------------------------------------- #
+# The passage parts (the owner's corridor photo)                           #
+# ---------------------------------------------------------------------- #
+def _new_obj(name, mat=None):
+    mesh = bpy.data.meshes.new(name)
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    if mat:
+        obj.data.materials.append(mat)
+    return obj
+
+
+def _finish(obj, bm, bevel=0.0, segments=2, sharp_deg=35.0):
+    """Bevel every edge (catches the light the way pressed steel does), then
+    shade smooth with sharp edges kept sharp."""
+    if bevel > 0:
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, offset_type='OFFSET',
+                        segments=segments, profile=0.5, affect='EDGES', clamp_overlap=True)
+    bm.normal_update()
+    bm.to_mesh(obj.data)
+    bm.free()
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    try:
+        obj.data.set_sharp_from_angle(angle=math.radians(sharp_deg))
+    except AttributeError:
+        pass
+    return obj
+
+
+def build_door_leaf(name, w=3.0, t=0.12, h=3.6, mat=None):
+    """Insulated sliding leaf: a bevelled slab, and on both faces a raised edge
+    profile 60 mm wide and a horizontal stiffening rib a third of the way up.
+    X across, Y through the leaf, Z up, foot at z=0."""
+    obj = _new_obj(name, mat)
+    bm = bmesh.new()
+    _box(bm, w, t, h, 0.0, 0.0, h / 2)
+    obj = _finish(obj, bm, bevel=0.012, segments=2)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    rim = 0.06
+    proud = 0.008
+    for face in (-1, 1):
+        y = face * (t / 2 + proud / 2)
+        _box(bm, w, proud, rim, 0.0, y, h - rim / 2)           # head
+        _box(bm, w, proud, rim, 0.0, y, rim / 2)               # foot
+        _box(bm, rim, proud, h - 2 * rim, -w / 2 + rim / 2, y, h / 2)
+        _box(bm, rim, proud, h - 2 * rim, w / 2 - rim / 2, y, h / 2)
+        _box(bm, w - 2 * rim, proud, 0.035, 0.0, y, h * 0.36)  # stiffening rib
+    bm.normal_update()
+    bm.to_mesh(obj.data)
+    bm.free()
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    try:
+        obj.data.set_sharp_from_angle(angle=math.radians(35))
+    except AttributeError:
+        pass
+    return obj
+
+
+def build_door_window(name, w=0.55, h=0.70, bar=0.06, depth=0.05, mat=None):
+    """The vision window's frame: four bevelled bars round an opening (the glass
+    is drawn by the web). X across, Y through, Z up, foot at z=0."""
+    obj = _new_obj(name, mat)
+    bm = bmesh.new()
+    _box(bm, w, depth, bar, 0.0, 0.0, h - bar / 2)
+    _box(bm, w, depth, bar, 0.0, 0.0, bar / 2)
+    _box(bm, bar, depth, h - 2 * bar, -w / 2 + bar / 2, 0.0, h / 2)
+    _box(bm, bar, depth, h - 2 * bar, w / 2 - bar / 2, 0.0, h / 2)
+    return _finish(obj, bm, bevel=0.008, segments=2)
+
+
+def build_bump_rail(name, length=1.0, radius=0.05, mat=None):
+    """A guard-rail tube along X with rounded ends, its centre at z=radius."""
+    obj = _new_obj(name, mat)
+    bm = bmesh.new()
+    tube = bmesh.ops.create_cone(bm, cap_ends=True, segments=24, radius1=radius, radius2=radius, depth=length)
+    bmesh.ops.rotate(bm, verts=tube["verts"], cent=Vector((0, 0, 0)), matrix=Matrix.Rotation(math.pi / 2, 3, 'Y'))
+    bmesh.ops.translate(bm, verts=tube["verts"], vec=(0.0, 0.0, radius))
+    return _finish(obj, bm, bevel=radius * 0.35, segments=3, sharp_deg=60)
+
+
+def build_bump_bracket(name, reach=0.12, mat=None):
+    """One wall bracket: a plate on the wall and an arm out to the tube (Y out)."""
+    obj = _new_obj(name, mat)
+    bm = bmesh.new()
+    _box(bm, 0.10, 0.012, 0.14, 0.0, 0.0, 0.07)
+    _box(bm, 0.03, reach, 0.04, 0.0, reach / 2, 0.07)
+    return _finish(obj, bm, bevel=0.004, segments=1)
+
+
+def build_column(name, side=0.20, height=4.0, mat=None):
+    """Square hollow-section steel column on a bolted base plate, foot at z=0."""
+    obj = _new_obj(name, mat)
+    bm = bmesh.new()
+    _box(bm, side, side, height - 0.02, 0.0, 0.0, 0.02 + (height - 0.02) / 2)
+    obj = _finish(obj, bm, bevel=0.012, segments=3)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    _box(bm, side * 1.7, side * 1.7, 0.02, 0.0, 0.0, 0.01)
+    for bx in (-1, 1):
+        for by in (-1, 1):
+            nut = bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.016, radius2=0.016, depth=0.02)
+            bmesh.ops.translate(bm, verts=nut["verts"], vec=(bx * side * 0.66, by * side * 0.66, 0.03))
+    bm.normal_update()
+    bm.to_mesh(obj.data)
+    bm.free()
+    for p in obj.data.polygons:
+        p.use_smooth = True
+    try:
+        obj.data.set_sharp_from_angle(angle=math.radians(35))
+    except AttributeError:
+        pass
+    return obj
+
+
+def build_light_housing(name, radius=0.25, mat=None):
+    """A round LED ceiling light: a shallow rim round the diffuser, the driver
+    body on top and a short stem up to the ceiling. Foot (the rim's lip) at z=0."""
+    obj = _new_obj(name, mat)
+    bm = bmesh.new()
+    rim = bmesh.ops.create_cone(bm, cap_ends=True, segments=40, radius1=radius, radius2=radius * 0.92, depth=0.07)
+    bmesh.ops.translate(bm, verts=rim["verts"], vec=(0.0, 0.0, 0.035))
+    body = bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=radius * 0.55, radius2=radius * 0.4, depth=0.09)
+    bmesh.ops.translate(bm, verts=body["verts"], vec=(0.0, 0.0, 0.115))
+    stem = bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=0.015, radius2=0.015, depth=0.3)
+    bmesh.ops.translate(bm, verts=stem["verts"], vec=(0.0, 0.0, 0.31))
+    return _finish(obj, bm, bevel=0.004, segments=1, sharp_deg=50)
+
+
+def build_light_diffuser(name, radius=0.25, mat=None):
+    """The light's glowing face: a thin disc just inside the rim, foot at z=0."""
+    obj = _new_obj(name, mat)
+    bm = bmesh.new()
+    disc = bmesh.ops.create_cone(bm, cap_ends=True, segments=40, radius1=radius * 0.9, radius2=radius * 0.9, depth=0.01)
+    bmesh.ops.translate(bm, verts=disc["verts"], vec=(0.0, 0.0, 0.005))
+    return _finish(obj, bm, bevel=0.0)
+
+
+# ---------------------------------------------------------------------- #
 # GLB export                                                               #
 # ---------------------------------------------------------------------- #
 def _export_glb(path):
@@ -279,6 +451,18 @@ def build_kit(mats):
     post.location = (3.6, 0.0, 0.0)
     beam.location = (5.2, 0.0, 0.0)
     evap.location = (7.2, 0.0, 0.0)
+
+    parts = [
+        build_door_leaf("Kit_Door_Leaf", 3.0, 0.12, 3.6, mats["door_leaf"]),
+        build_door_window("Kit_Door_Window", 0.55, 0.70, 0.06, 0.05, mats["window_frame"]),
+        build_bump_rail("Kit_BumpRail", 1.0, 0.05, mats["bump_red"]),
+        build_bump_bracket("Kit_BumpRail_Bracket", 0.12, mats["bracket"]),
+        build_column("Kit_Column", 0.20, 4.0, mats["column_blue"]),
+        build_light_housing("Kit_Light_Housing", 0.25, mats["light_body"]),
+        build_light_diffuser("Kit_Light_Diffuser", 0.25, mats["light_face"]),
+    ]
+    for i, part in enumerate(parts):
+        part.location = (10.0 + 4.0 * i, 0.0, 0.0)
 
     got = [o.name for o in bpy.data.objects if o.name.startswith("Kit_")]
     missing = [n for n in REQUIRED_KIT_NODES if n not in got]
@@ -430,6 +614,30 @@ def build_facility(mats):
 # ---------------------------------------------------------------------- #
 # Main                                                                     #
 # ---------------------------------------------------------------------- #
+def export_kit_only(output_dir):
+    """Rewrite the kit GLB and the kit part of the metadata; the reference
+    facility and its numbers stay exactly as they are."""
+    os.makedirs(output_dir, exist_ok=True)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    mats = init_materials()
+    kit_nodes = build_kit(mats)
+    kit_path = os.path.join(output_dir, KIT_GLB)
+    kit_stats = _export_glb(kit_path)
+    meta_path = os.path.join(output_dir, METADATA)
+    meta = {}
+    if os.path.exists(meta_path):
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+    meta["kit"] = {"file": KIT_GLB, "nodes": kit_nodes, **kit_stats}
+    meta["blender_version"] = bpy.app.version_string
+    meta["kit_generated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(meta, f, indent=2)
+        f.write("\n")
+    print("[bgen] RESULT " + json.dumps({"ok": True, "blender": bpy.app.version_string, "kitNodes": kit_nodes, "files": {KIT_GLB: kit_stats}}), flush=True)
+    return 0
+
+
 def export_all(output_dir):
     os.makedirs(output_dir, exist_ok=True)
 
@@ -490,9 +698,11 @@ def export_all(output_dir):
 if __name__ == "__main__":
     argv = sys.argv
     args = argv[argv.index("--") + 1:] if "--" in argv else []
-    out = args[-1] if args else os.path.join(os.getcwd(), "public", "models")
+    kit_only = "--kit-only" in args
+    rest = [a for a in args if a != "--kit-only"]
+    out = rest[-1] if rest else os.path.join(os.getcwd(), "public", "models")
     try:
-        code = export_all(out)
+        code = export_kit_only(out) if kit_only else export_all(out)
     except Exception as exc:  # noqa: BLE001 - one machine-readable line
         import traceback
         traceback.print_exc()
