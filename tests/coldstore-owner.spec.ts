@@ -150,10 +150,10 @@ for (const width of [1280, 390]) {
     await page.mouse.up();
     await expect(page.locator('[data-measure-mark]')).not.toHaveAttribute('data-measure-mark', '0');
     const walked = Number(await page.locator('[data-measure-mark]').getAttribute('data-measure-mark'));
-    // An unhurried walk: 1.2 m/s at most, so never more than 1.6 m in 1.2 s. It moves you forward (a real phone's
-    // GPU: about a metre; the CPU-drawn 3D of a test machine at desktop size draws a few frames a second and walks a tenth).
+    // A brisk walk: 2.2 m/s at most, so never more than about 3 m in 1.2 s. It moves you forward (a real phone's GPU: a
+    // couple of metres; the CPU-drawn 3D of a test machine at desktop size draws a few frames a second and walks less).
     expect(walked).toBeGreaterThan(0.05);
-    expect(walked).toBeLessThanOrEqual(1.6);
+    expect(walked).toBeLessThanOrEqual(3);
     await page.screenshot({ path: `test-results/cold-farmer-walk-${width}.png` });
 
     const scrollX = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

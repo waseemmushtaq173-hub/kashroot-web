@@ -114,8 +114,8 @@ export function walk(world: WalkWorld, w: Walker, dx: number, dy: number): boole
   return moved;
 }
 
-/** Walking pace, metres a second (an unhurried walk; the guided walk goes at it too). */
-export const WALK_SPEED = 1.2;
+/** Walking pace, metres a second (a brisk walk, so a big store is crossed quickly; the guided walk goes at it too). */
+export const WALK_SPEED = 2.2;
 
 /** Where a ray from (o) along unit (dir) first meets a wall line: its distance, or Infinity. */
 function raySeg(o: Vec, dir: Vec, s: Seg): number {
