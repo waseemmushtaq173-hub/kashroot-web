@@ -11,6 +11,8 @@ import { StatusBar } from '@/features/cad/components/StatusBar';
 import { Toolbar } from '@/features/cad/components/Toolbar';
 import { ViewButtons } from '@/features/cad/components/ViewButtons';
 import { KernelProvider } from '@/features/cad/engine/KernelProvider';
+import { ProjectsDialog, SaveProblem } from '@/features/cad/components/ProjectsDialog';
+import { CloudProvider, useCloud } from '@/features/cad/persistence/CloudProvider';
 import { CadStoreProvider, useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 
 // three.js, React Three Fiber and Drei arrive in their own chunk, after the panels are already usable.
@@ -33,8 +35,15 @@ function isTyping(target: EventTarget | null): boolean {
 
 function useShortcuts() {
   const api = useCadStoreApi();
+  const cloud = useCloud();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+S saves even from a text field, rather than the browser saving the page.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void cloud.save();
+        return;
+      }
       // Inside a text field the browser's own undo and keys apply.
       if (e.defaultPrevented || e.altKey || isTyping(e.target)) return;
       const s = api.getState();
@@ -49,7 +58,8 @@ function useShortcuts() {
       switch (e.key) {
         case 'Escape':
           // Closes the innermost thing first.
-          if (s.licencesOpen) s.setLicencesOpen(false);
+          if (s.projectsOpen) s.setProjectsOpen(false);
+          else if (s.licencesOpen) s.setLicencesOpen(false);
           else if (s.settingsOpen) s.setSettingsOpen(false);
           else if (s.draft) s.cancelDraft();
           else if (s.measure) s.closeMeasure();
@@ -84,7 +94,7 @@ function useShortcuts() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [api]);
+  }, [api, cloud]);
 }
 
 function WorkspaceLayout() {
@@ -93,10 +103,12 @@ function WorkspaceLayout() {
   const inspectorOpen = useCad((s) => s.panels.inspector);
   const settingsOpen = useCad((s) => s.settingsOpen);
   const licencesOpen = useCad((s) => s.licencesOpen);
+  const projectsOpen = useCad((s) => s.projectsOpen);
 
   return (
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-kr-neutral-50 text-ink">
       <Toolbar />
+      <SaveProblem />
       <div className="relative flex min-h-0 flex-1">
         {treeOpen && (
           <div className="absolute inset-y-0 left-0 z-20 w-64 border-r border-forest-line shadow-xl lg:static lg:z-auto lg:shrink-0 lg:shadow-none">
@@ -116,6 +128,7 @@ function WorkspaceLayout() {
       </div>
       <StatusBar />
       {licencesOpen && <LicencesDialog />}
+      {projectsOpen && <ProjectsDialog />}
     </div>
   );
 }
@@ -126,7 +139,9 @@ export function CadWorkspace() {
   return (
     <CadStoreProvider options={{ compact }}>
       <KernelProvider>
-        <WorkspaceLayout />
+        <CloudProvider>
+          <WorkspaceLayout />
+        </CloudProvider>
       </KernelProvider>
     </CadStoreProvider>
   );

@@ -2,6 +2,7 @@
 
 import { datumById } from '@/features/cad/datums';
 import { useKernel } from '@/features/cad/engine/KernelProvider';
+import { SaveStatus } from '@/features/cad/components/ProjectsDialog';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { formatMm, formatNumber } from '@/features/cad/types/units';
 
@@ -60,7 +61,10 @@ export function StatusBar() {
         Grid {formatMm(gridMm)} · Snap {snap ? 'on' : 'off'}
       </span>
       <span className="hidden md:inline">Selected: {selectedName}</span>
-      <span className="ml-auto hidden sm:flex">
+      <span className="ml-auto">
+        <SaveStatus />
+      </span>
+      <span className="hidden sm:flex">
         <KernelStatus />
       </span>
       <button type="button" onClick={() => api.getState().setLicencesOpen(true)} className="hover:text-ink hover:underline">

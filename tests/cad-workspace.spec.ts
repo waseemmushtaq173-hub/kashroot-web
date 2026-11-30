@@ -46,7 +46,7 @@ test.describe('KashForge workspace', () => {
     await expect(page).toHaveTitle(/KashForge/);
     await expect(page.getByRole('toolbar', { name: 'Modelling tools' })).toBeVisible();
 
-    for (const id of ['new', 'select', 'sketch', 'box', 'cylinder', 'chamber', 'store', 'fit', 'grid', 'axes', 'settings']) {
+    for (const id of ['new', 'open', 'save', 'select', 'sketch', 'box', 'cylinder', 'chamber', 'store', 'fit', 'grid', 'axes', 'settings']) {
       await expect(page.locator(`[data-tool="${id}"]`), id).toBeEnabled();
     }
     // Built, but waiting for something to work on: disabled with the reason as the tooltip.
@@ -55,7 +55,7 @@ test.describe('KashForge workspace', () => {
       await expect(button, id).toBeDisabled();
       await expect(button, id).toHaveAttribute('title', new RegExp(`${reason}$`));
     }
-    const later: [string, number][] = [['open', 6], ['save', 6], ['export', 6]];
+    const later: [string, number][] = [['export', 6]];
     for (const [id, phase] of later) {
       const button = page.locator(`[data-tool="${id}"]`);
       await expect(button, id).toBeDisabled();
@@ -430,6 +430,34 @@ test.describe('KashForge workspace', () => {
     const figures = page.getByRole('complementary', { name: 'Properties' }).getByRole('region', { name: 'Chamber figures' });
     await expect(figures).toContainText('Measured by OpenCASCADE.', { timeout: 60_000 });
     await expect(figures).toContainText('4,352');
+    expect(errors).toEqual([]);
+  });
+
+  test('saving says plainly when this copy of the site has no database to save to, and nothing is lost', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    await expect(page.getByTestId('cad-save-status')).toHaveText('New project');
+    await page.locator('[data-tool="box"]').click();
+    await page.getByRole('form', { name: 'New box' }).getByRole('button', { name: 'Create box' }).click();
+    await expect(page.getByTestId('cad-save-status')).toHaveText('Not saved to your account');
+
+    // Save, from the toolbar and with Ctrl+S: refused with the reason, the model untouched.
+    await page.locator('[data-tool="save"]').click();
+    const problem = page.getByRole('alert').filter({ hasText: 'not connected to' });
+    await expect(problem).toContainText('Saving needs Kashroot\u2019s database');
+    await expect(page.getByTestId('cad-save-status')).toHaveText('Not saved');
+    await problem.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(problem).toBeHidden();
+    await page.keyboard.press('Control+s');
+    await expect(problem).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Model tree' }).getByRole('button', { name: 'Box 1', exact: true })).toBeVisible();
+
+    // Open says the same, and Escape closes it.
+    await page.locator('[data-tool="open"]').click();
+    const dialog = page.getByRole('dialog', { name: 'Your projects' });
+    await expect(dialog).toContainText('not connected to Kashroot\u2019s database');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
     expect(errors).toEqual([]);
   });
 

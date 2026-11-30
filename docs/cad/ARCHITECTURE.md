@@ -57,6 +57,14 @@ The evaluator's cache key for a feature is its own parameters plus its inputs' k
 
 Every change to the model goes through the store's `commit`: adding, editing, renaming, hiding, deleting, renaming the project and New project. Each records the model as it was, as one labelled step ("Undo Add Box 1"). Feature lists are replaced, never mutated, so a step holds a reference, not a copy. The last 200 steps are kept. Ctrl/⌘+Z undoes; Ctrl/⌘+Shift+Z and Ctrl+Y redo. Inside a text field the browser's own text undo applies.
 
+## Saving to the account
+
+Projects are saved to the person's Kashroot account in Supabase (`supabase/migrations/20261203000000_kashforge_projects.sql`, also appended to `supabase/RUN_THIS_ONCE.sql`): `cad_projects` holds each project's latest file and revision, `cad_versions` every save. Row-level security lets a person read only their own rows; nobody writes the tables directly. `kr_cad_save` saves the project and adds its version in one step, and refuses a save made from an older revision (another tab or device saved since), so work is never written over; `kr_cad_delete` deletes a project with its versions. A file must be a KashForge project of at most 2 MB; a person keeps at most 200 projects and a project 200 versions (the oldest autosaves go first). `supabase/tests/99i_kashforge_projects.sql` checks these rules, and the repository's IDOR sweep covers both tables.
+
+In the app, `persistence/projects.ts` talks to those tables and functions through a small backend interface and turns every refusal into words; `persistence/CloudProvider.tsx` saves on Save or Ctrl+S, autosaves four seconds after a change once the project is in the account, opens a project (also from `?project=` in the address) and its earlier versions (saved on top as "Restored revision N", never instead), and asks before leaving with unsaved changes. Signed out, or on a copy of the site with no database, Save says so and nothing in the tab is lost.
+
+**Before saving works on the live site:** run the migration (or the updated `RUN_THIS_ONCE.sql`) in Supabase. Until then KashForge says saving is not set up yet.
+
 ## Project file
 
 `documents/document.ts` defines the native file: `format: "kashforge"`, `schemaVersion: 1`, the project name, units (`mm`), up axis (`Z`), timestamps and the feature list. Each feature has an id, name, visibility, an optional material reference, its type and its parameters. Loading parses the JSON, refuses other formats and newer schema versions with a reason, runs `MIGRATIONS` step by step for older ones, checks everything against the schema, and checks the dependency graph. Saving it to an account and opening it are phase 6. The format and the load path are built and tested now.
@@ -105,7 +113,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | 3 | Project file, dependency graph, undo and redo; Union, Cut, Intersect, Shell, Move | Done |
 | 4 | Sketches, extrude, revolve, fillet and chamfer, measuring clearances | Done |
 | 5 | Cold-store designer: the chamber with panels, door, bins or racked cartons, cooling units, see-through view and figures; the cold store with its building, passage and chambers arranged by the booking site's rules | Done |
-| 6 | Save, autosave, versions, exports | Next (needs the database migration approved) |
+| 6 | Saving to the account, autosave and versions (done); exports (next) | In progress |
 | 7 | Hardening, performance, beta | Planned |
 
 ## Decisions by the owner
@@ -132,5 +140,7 @@ Every change to the model goes through the store's `commit`: adding, editing, re
 | `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store, sketch drafts, the Measure tool's picks and stale answers | Nothing |
 | `tests/cad-chamber.spec.ts` | Chamber limits and checks, its boxes, the layout worked out by hand against coldLayout's rules (bins, and cartons on racked places), figures and formulas, tonnes only from entered kg | Nothing |
 | `tests/cad-store.spec.ts` | Store limits and checks, where arrangeStore stands each chamber (worked out by hand), turns, what does not fit, figures | Nothing |
+| `tests/cad-projects.spec.ts` | Saving without a network: what is sent, every refusal in words, unsaved-change rules | Nothing |
+| `supabase/tests/99i_kashforge_projects.sql` | The tables' rules in Postgres: own rows only, server-side saves, stale saves refused, versions kept and pruned | Postgres 16 (`supabase/tests/run.sh`) |
 | `tests/cad-sketch.spec.ts` | Sketch planes, outline checks (corner radius, crossing or flat polygons), the revolve axis check, switching outline kind, input-kind rules | Nothing |
 | `tests/cad-workspace.spec.ts` | The workspace in a browser under the production security policy, plus `/studio` | A running site (`KR_BASE_URL`) |

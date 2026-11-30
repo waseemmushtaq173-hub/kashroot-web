@@ -34,6 +34,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 
+import { useCloud } from '@/features/cad/persistence/CloudProvider';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import type { PanelName } from '@/features/cad/state/store';
 import { TOOLS, TOOL_GROUP_LABELS, isToolAvailable, type ToolDef, type ToolGroup, type ToolId } from '@/features/cad/tools';
@@ -131,6 +132,7 @@ function PanelToggle({ panel, label, icon: Icon }: { panel: PanelName; label: st
 
 export function Toolbar() {
   const api = useCadStoreApi();
+  const cloud = useCloud();
   const activeTool = useCad((s) => s.activeTool);
   const showGrid = useCad((s) => s.showGrid);
   const showAxes = useCad((s) => s.showAxes);
@@ -182,6 +184,8 @@ export function Toolbar() {
     else if (id === 'undo') s.undo();
     else if (id === 'redo') s.redo();
     else if (id === 'new') s.newProject();
+    else if (id === 'save') void cloud.save();
+    else if (id === 'open') s.setProjectsOpen(true);
     else if (id === 'fit') s.requestView({ kind: 'fit' });
     else if (id === 'grid') s.toggleGrid();
     else if (id === 'axes') s.toggleAxes();

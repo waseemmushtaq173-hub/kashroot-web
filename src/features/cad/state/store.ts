@@ -39,6 +39,7 @@ import { convertProfile } from '@/features/cad/documents/sketch';
 import { bodyIds, bodyKind, consumersOf, downstreamOf, shownBodyIds, validateGraph } from '@/features/cad/documents/graph';
 import type { KernelStatus } from '@/features/cad/engine/KernelClient';
 import type { Bounds, KernelErrorCode, MeasureOutcome } from '@/features/cad/engine/protocol';
+import type { Failure } from '@/features/cad/persistence/projects';
 import type { ToolId } from '@/features/cad/tools';
 import type { ViewPreset } from '@/features/cad/utils/camera';
 import { DEFAULT_GRID_MM, isValidGridSpacing, type Point2 } from '@/features/cad/utils/grid';
@@ -82,6 +83,34 @@ export interface HistoryEntry {
 
 /** Undo steps kept. Each holds a reference to the feature list, not a copy, so this is cheap. */
 export const HISTORY_LIMIT = 200;
+
+/** The project as saved in the person's account (persistence/projects.ts). */
+export interface CloudState {
+  /** The saved project this workspace holds; null until it is first saved or opened. */
+  id: string | null;
+  revision: number | null;
+  /** The model as last saved or opened (modelKey), to tell unsaved changes. */
+  savedKey: string | null;
+  phase: 'idle' | 'saving' | 'saved' | 'error';
+  /** Why the last save or open did not happen, in words; a stale save stops autosaving until the project is opened again or saved as new. */
+  failure: Failure | null;
+  savedAt: string | null;
+  /** The label for the next save, such as "Restored revision 3". */
+  nextLabel: string | null;
+}
+
+export const BLANK_CLOUD: CloudState = { id: null, revision: null, savedKey: null, phase: 'idle', failure: null, savedAt: null, nextLabel: null };
+
+/** Everything a save writes: the project name and every feature as it is. Equal keys mean nothing to save. */
+export function modelKey(s: Pick<CadState, 'projectName' | 'features'>): string {
+  return JSON.stringify([s.projectName, s.features]);
+}
+
+/** The model has changes the account does not have yet: never saved with something in it, or changed since. */
+export function hasUnsavedChanges(s: Pick<CadState, 'projectName' | 'features' | 'cloud'>): boolean {
+  if (s.cloud.savedKey === null) return s.features.length > 0;
+  return modelKey(s) !== s.cloud.savedKey;
+}
 
 /** The Measure tool: two bodies, and the kernel's latest answer for them. */
 export interface MeasureState {
@@ -155,8 +184,10 @@ export interface CadState {
   measure: MeasureState | null;
   /** Chambers' panels drawn see-through, so the stacks inside show. */
   seeThrough: boolean;
+  cloud: CloudState;
   settingsOpen: boolean;
   licencesOpen: boolean;
+  projectsOpen: boolean;
 
   select: (selection: Selection) => void;
   setHover: (selection: Selection) => void;
@@ -189,12 +220,14 @@ export interface CadState {
   setPanel: (panel: PanelName, open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
   setLicencesOpen: (open: boolean) => void;
+  setProjectsOpen: (open: boolean) => void;
   startMeasure: () => void;
   setMeasurePick: (slot: 'a' | 'b', id: string) => void;
   /** Keeps an answer only if it is for the two bodies picked now, as they are now. */
   setMeasureOutcome: (outcome: MeasureOutcome) => void;
   closeMeasure: () => void;
   setSeeThrough: (on: boolean) => void;
+  setCloud: (patch: Partial<CloudState>) => void;
 }
 
 export function sameSelection(a: Selection, b: Selection): boolean {
@@ -332,8 +365,10 @@ export function createCadStore(options: CadStoreOptions = {}) {
       panels: { tree: !options.compact, inspector: !options.compact },
       measure: null,
       seeThrough: true,
+      cloud: BLANK_CLOUD,
       settingsOpen: false,
       licencesOpen: false,
+      projectsOpen: false,
 
       select: (selection) => {
         const s = get();
@@ -482,7 +517,8 @@ export function createCadStore(options: CadStoreOptions = {}) {
       newProject: () => {
         const s = get();
         if (s.features.length === 0 && s.projectName === DEFAULT_PROJECT_NAME) return;
-        commit('New project', { features: [], projectName: DEFAULT_PROJECT_NAME }, { draft: null, measure: null, activeTool: 'select', selection: null });
+        // A new project is not the saved one: the next save makes a new project (undo brings the old model back, still unsaved).
+        commit('New project', { features: [], projectName: DEFAULT_PROJECT_NAME }, { draft: null, measure: null, activeTool: 'select', selection: null, cloud: BLANK_CLOUD });
       },
       undo: () =>
         set((s) => {
@@ -583,6 +619,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
       setPanel: (panel, open) => set((s) => ({ panels: { ...s.panels, [panel]: open } })),
       setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
       setLicencesOpen: (licencesOpen) => set({ licencesOpen }),
+      setProjectsOpen: (projectsOpen) => set({ projectsOpen }),
 
       startMeasure: () => {
         const s = get();
@@ -613,6 +650,7 @@ export function createCadStore(options: CadStoreOptions = {}) {
         if (get().measure) set({ measure: null, activeTool: 'select' });
       },
       setSeeThrough: (seeThrough) => set({ seeThrough }),
+      setCloud: (patch) => set((s) => ({ cloud: { ...s.cloud, ...patch } })),
     };
   });
 }
