@@ -10,8 +10,8 @@
  * (app/layout viewport), so the buttons grow by as much as the page is
  * shrunk: they stay at least 44px under a finger.
  */
-import { useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, ArrowUp, Check, ChevronsDown, ChevronsUp, MapPin, Ruler, RotateCcw, RotateCw } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { ArrowDown, ArrowUp, Check, ChevronsDown, ChevronsUp, Footprints, MapPin, Ruler, RotateCcw, RotateCw } from 'lucide-react';
 
 import { FOOT, type SizeUnit } from '@/lib/coldLayout';
 
@@ -106,6 +106,95 @@ function Hold({ press, k, label, size, children }: { press: Press; k: keyof Walk
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * The walk joystick: one round pad, as in a game. Put a thumb on it and slide: up walks forward, down walks back, left and
+ * right turn — any mix at once (up and left walks forward while turning). Let go and you stop. The four directions are also
+ * buttons for the keyboard and screen readers (Enter or Space held down).
+ */
+function Joystick({ press, size }: { press: Press; size: number }) {
+  const pad = useRef<HTMLDivElement>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0, on: false });
+  const held = useRef<Record<string, boolean>>({});
+  const set = (k: keyof WalkInput, on: boolean) => {
+    if (Boolean(held.current[k]) === on) return;
+    held.current[k] = on;
+    press(k, on);
+  };
+  const steer = (clientX: number, clientY: number) => {
+    const r = pad.current?.getBoundingClientRect();
+    if (!r) return;
+    const radius = r.width / 2;
+    let dx = (clientX - (r.left + radius)) / radius;
+    let dy = (clientY - (r.top + radius)) / radius;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    const dead = 0.28;
+    set('fwd', dy < -dead);
+    set('back', dy > dead);
+    set('turnL', dx < -dead);
+    set('turnR', dx > dead);
+    setKnob({ x: dx * radius * 0.55, y: dy * radius * 0.55, on: true });
+  };
+  const stop = () => {
+    for (const k of ['fwd', 'back', 'turnL', 'turnR'] as const) set(k, false);
+    setKnob({ x: 0, y: 0, on: false });
+  };
+  const key = (k: keyof WalkInput) => ({
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        set(k, true);
+      }
+    },
+    onKeyUp: () => set(k, false),
+    onBlur: () => set(k, false),
+  });
+  const dir = (k: keyof WalkInput, label: string, at: CSSProperties, icon: ReactNode) => (
+    <button type="button" aria-label={label} title={label} tabIndex={0} {...key(k)} style={at} className="pointer-events-none absolute grid h-1/3 w-1/3 place-items-center rounded-full text-white/85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+      {icon}
+    </button>
+  );
+  const ic = { width: Math.round(size * 0.12), height: Math.round(size * 0.12) };
+  return (
+    <div
+      ref={pad}
+      role="group"
+      aria-label="Walk"
+      data-joystick
+      style={{ width: size, height: size }}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        steer(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (knob.on || e.buttons) steer(e.clientX, e.clientY);
+      }}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      onLostPointerCapture={stop}
+      onContextMenu={(e) => e.preventDefault()}
+      className="pointer-events-auto relative touch-none select-none rounded-full bg-slate-950/55 shadow-2xl ring-2 ring-white/40 backdrop-blur-md"
+    >
+      {dir('fwd', 'Walk forward', { left: '33.3%', top: 0 }, <ArrowUp style={ic} aria-hidden />)}
+      {dir('back', 'Walk back', { left: '33.3%', bottom: 0 }, <ArrowDown style={ic} aria-hidden />)}
+      {dir('turnL', 'Turn left', { left: 0, top: '33.3%' }, <RotateCcw style={ic} aria-hidden />)}
+      {dir('turnR', 'Turn right', { right: 0, top: '33.3%' }, <RotateCw style={ic} aria-hidden />)}
+      {/* The thumb knob: it follows the finger, and springs back when let go. */}
+      <span
+        aria-hidden
+        className={`pointer-events-none absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-gradient-to-b from-white to-slate-200 shadow-lg ring-2 ring-white ${knob.on ? '' : 'transition-transform duration-150'}`}
+        style={{ width: size * 0.36, height: size * 0.36, transform: `translate(calc(-50% + ${knob.x}px), calc(-50% + ${knob.y}px))` }}
+      >
+        <Footprints className="text-forest-deep" style={{ width: size * 0.13, height: size * 0.13 }} />
+      </span>
+    </div>
   );
 }
 
@@ -219,14 +308,9 @@ export function WalkHud({
         </p>
       )}
 
-      {/* Walk and turn */}
-      <div role="group" aria-label="Walk" className="absolute bottom-2 left-2 grid grid-cols-3 gap-1.5">
-        <Hold press={press} k="turnL" label="Turn left" size={size}><RotateCcw style={icon} aria-hidden /></Hold>
-        <Hold press={press} k="fwd" label="Walk forward" size={size}><ArrowUp style={icon} aria-hidden /></Hold>
-        <Hold press={press} k="turnR" label="Turn right" size={size}><RotateCw style={icon} aria-hidden /></Hold>
-        <span />
-        <Hold press={press} k="back" label="Walk back" size={size}><ArrowDown style={icon} aria-hidden /></Hold>
-        <span />
+      {/* Walk and turn: the joystick */}
+      <div className="absolute bottom-2 left-2">
+        <Joystick press={press} size={Math.round(132 * z)} />
       </div>
 
       {/* Look up and down, and choose */}

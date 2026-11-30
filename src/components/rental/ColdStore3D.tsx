@@ -148,7 +148,7 @@ function routeFor(scene: StoreScene, cells: Cell[], mode: 'book' | 'owner' | 'vi
   return routeTo(scene, first, theirs.length - 1, directions);
 }
 
-const TURN = 1.7; // radians a second
+const TURN = 2.4; // radians a second
 const LOOK = 1.1;
 const PITCH = 1.05;
 /** Field of view: looking at the whole store, and walking (wider, as your eyes see). */
@@ -461,7 +461,7 @@ export function ColdStore3D({
   const [target, setTarget] = useState<Target | null>(null);
   const [measure, setMeasure] = useState<Measure | null>(null);
   // The digital-twin controls (in addition to the camera pills and the place filters).
-  const [xrayWalls, setXrayWalls] = useState(false);
+  const [xrayWalls] = useState(false);
   // Book mode opens on the map from above, as a stadium is seen from above: every chamber's roof off, every wall its real solid
   // panel, so every place can be seen and tapped.
   const [cutaway, setCutaway] = useState(mode === 'book');
@@ -801,27 +801,7 @@ export function ColdStore3D({
       // first mount always draws the procedural kit at once.
       const kit = makeKit(T, phone, kitProtos);
 
-      // A soft contact shadow under the building: a radial gradient on a disc,
-      // so the store sits on the yard instead of floating — cheaper than a
-      // shadow pass and there on phones too.
-      const contactTex = (() => {
-        const cv = document.createElement('canvas');
-        cv.width = 128;
-        cv.height = 128;
-        const g = cv.getContext('2d');
-        if (!g) return null;
-        const grad = g.createRadialGradient(64, 64, 10, 64, 64, 64);
-        grad.addColorStop(0, 'rgba(15,23,42,0.30)');
-        grad.addColorStop(0.55, 'rgba(15,23,42,0.13)');
-        grad.addColorStop(1, 'rgba(15,23,42,0)');
-        g.fillStyle = grad;
-        g.fillRect(0, 0, 128, 128);
-        const t = new T.CanvasTexture(cv);
-        t.colorSpace = T.SRGBColorSpace;
-        return t;
-      })();
-      const contactMat = contactTex ? new T.MeshBasicMaterial({ map: contactTex, transparent: true, depthWrite: false }) : null;
-      let contact: InstanceType<typeof T.Mesh> | null = null;
+      // No disc under the building: it sat a few centimetres under the floor and, from high above, flickered through it as grey rays.
       // Desktop only: the sun's shadow pass. Opaque lit meshes cast and
       // receive; see-through things (gratings, glows, marks) stay out of it.
       const dressShadows = (g: InstanceType<typeof T.Object3D>) => {
@@ -1391,18 +1371,6 @@ export function ColdStore3D({
           shell = buildShell(kit, s, origin);
           dressShadows(shell.group);
           root.add(shell.group);
-          // The disc under the building, from its own footprint, just over the
-          // yard (the hall floor sits above it inside the walls).
-          if (contactMat) {
-            if (contact) {
-              root.remove(contact);
-              contact.geometry.dispose();
-            }
-            contact = new T.Mesh(new T.CircleGeometry(Math.max(b.w, b.d) * 0.62, 48), contactMat);
-            contact.rotation.x = -Math.PI / 2;
-            contact.position.set(0, -0.02, 0);
-            root.add(contact);
-          }
         }
         // A new store (or new measurements): the way is drawn again from its own numbers.
         if (fresh) {
@@ -1454,7 +1422,8 @@ export function ColdStore3D({
        * Labels stay readable however far away they are.
        */
       const render = () => {
-        if (shell) faceWalls(kit, shell.walls, mode3 === 'walk' ? null : { x: camera.position.x, z: camera.position.z }, xrayNow && !cutNow, openNow, cutNow && mode3 !== 'walk');
+        // Every wall is its real, opaque insulated panel in every view (never glass); the inside is seen from above, roofs lifted.
+        if (shell) faceWalls(kit, shell.walls, mode3 === 'walk' ? null : { x: camera.position.x, z: camera.position.z }, false, openNow, true);
         // From outside a chamber wears its roof, except the open one (and every chamber in x-ray mode); walking the ceiling stands in for it.
         if (shell) for (const roof of shell.roofs) roof.visible = mode3 !== 'walk' && !xrayNow && !cutNow && openNow >= 0 && roof.userData.chamber !== openNow;
         // Ceilings, roof and lights only when walking: from outside the roof is off so you can look in.
@@ -1661,7 +1630,7 @@ export function ColdStore3D({
         if ((go || side) && walkWorldNow) {
           held += dt;
           // An unhurried walk, as in the real store (a softer first step).
-          const speed = Math.min(WALK_SPEED, 0.6 + held * 2);
+          const speed = Math.min(WALK_SPEED, 1.2 + held * 4);
           const hx = Math.cos(me.heading);
           const hy = Math.sin(me.heading);
           walk(walkWorldNow, me, (hx * go - hy * side) * speed * dt, (hy * go + hx * side) * speed * dt);
@@ -1792,8 +1761,6 @@ export function ColdStore3D({
         if (places) disposeGroup(T, kit, places.group);
         if (routeGroup) disposeGroup(T, kit, routeGroup);
         kit.dispose();
-        contactMat?.dispose();
-        contactTex?.dispose();
         skyTex?.dispose();
         (world3.environment as InstanceType<typeof T.Texture> | null)?.dispose();
         renderer.dispose();
@@ -2089,8 +2056,8 @@ export function ColdStore3D({
               ))}
             </span>
           )}
-          <button type="button" aria-pressed={xrayWalls} onClick={() => setXrayWalls((v) => !v)} className={chip(xrayWalls)}>
-            <ScanEye className="h-4 w-4" aria-hidden /> See inside all chambers
+          <button type="button" aria-pressed={cutaway} onClick={() => setCutaway((v) => !v)} className={chip(cutaway)}>
+            <ScanEye className="h-4 w-4" aria-hidden /> Open all roofs
           </button>
           <button
             type="button"
@@ -2203,7 +2170,7 @@ export function ColdStore3D({
       <p className="text-xs text-slate-500">Sizes, chambers, doors and places are the owner’s. Cooling units hang on the wall the owner named (or the one facing the door); how many, and the lights and curtains, are drawn as in a typical cold store — the Photos tab shows this store as it really is, when the owner has added photos.</p>
       <p className="text-xs text-slate-600">
         {walking
-          ? `Walk with the arrows (or the keys W A S D, ← →) · drag to look around · ${mode === 'book' ? 'tap a free place in front of you, or aim the ring at it, to choose it.' : mode === 'owner' ? 'tap a stack to see whose it is.' : 'your stacks are forest green under a gold light.'}`
+          ? `Walk with the round pad: slide your thumb up to walk, sideways to turn (or the keys W A S D, ← →) · drag to look around · ${mode === 'book' ? 'tap a free place in front of you, or aim the ring at it, to choose it.' : mode === 'owner' ? 'tap a stack to see whose it is.' : 'your stacks are forest green under a gold light.'}`
           : `Drag to turn the store · pinch or scroll to zoom · two fingers to move. Every chamber is a closed room with its own door and colour: tap one (or its button) to open it and see what it holds. ${mode === 'book' ? 'Tap a free place (an outlined stack) to choose it; tap it again to undo.' : mode === 'owner' ? 'Tap a stack to see whose it is.' : 'Your stacks are forest green under a gold light.'}`}
       </p>
     </div>

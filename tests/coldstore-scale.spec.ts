@@ -119,6 +119,6 @@ test('the measure tool reads the true distance to the centimetre', () => {
   }
 });
 
-test('walking pace is 1.2 m/s', () => {
-  expect(WALK_SPEED).toBe(1.2);
+test('walking pace is 2.2 m/s (a brisk walk)', () => {
+  expect(WALK_SPEED).toBe(2.2);
 });
