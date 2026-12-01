@@ -12,7 +12,8 @@ import { Toolbar } from '@/features/cad/components/Toolbar';
 import { ViewButtons } from '@/features/cad/components/ViewButtons';
 import { KernelProvider } from '@/features/cad/engine/KernelProvider';
 import { ExportDialog } from '@/features/cad/components/ExportDialog';
-import { ProjectsDialog, SaveProblem } from '@/features/cad/components/ProjectsDialog';
+import { LocalCopyOffer, ProjectsDialog, SaveProblem } from '@/features/cad/components/ProjectsDialog';
+import { WorkspaceErrorBoundary } from '@/features/cad/components/WorkspaceErrorBoundary';
 import { CloudProvider, useCloud } from '@/features/cad/persistence/CloudProvider';
 import { CadStoreProvider, useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 
@@ -112,6 +113,7 @@ function WorkspaceLayout() {
     <div className="flex h-[100dvh] flex-col overflow-hidden bg-kr-neutral-50 text-ink">
       <Toolbar />
       <SaveProblem />
+      <LocalCopyOffer />
       <div className="relative flex min-h-0 flex-1">
         {treeOpen && (
           <div className="absolute inset-y-0 left-0 z-20 w-64 border-r border-forest-line shadow-xl lg:static lg:z-auto lg:shrink-0 lg:shadow-none">
@@ -142,11 +144,13 @@ export function CadWorkspace() {
   const [compact] = useState(() => window.matchMedia(COMPACT_QUERY).matches);
   return (
     <CadStoreProvider options={{ compact }}>
-      <KernelProvider>
-        <CloudProvider>
-          <WorkspaceLayout />
-        </CloudProvider>
-      </KernelProvider>
+      <WorkspaceErrorBoundary>
+        <KernelProvider>
+          <CloudProvider>
+            <WorkspaceLayout />
+          </CloudProvider>
+        </KernelProvider>
+      </WorkspaceErrorBoundary>
     </CadStoreProvider>
   );
 }

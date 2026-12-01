@@ -1,8 +1,9 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { parseDocument } from '@/features/cad/documents/document';
+import { browserStorage, clearLocalCopy, LOCAL_COPY_MS, readLocalCopy, writeLocalCopy, type LocalCopy } from '@/features/cad/persistence/localCopy';
 import { FAIL_MESSAGES, Projects, supabaseBackend, type Failure, type Outcome, type ProjectSummary, type VersionSummary } from '@/features/cad/persistence/projects';
 import { useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { BLANK_CLOUD, hasUnsavedChanges, modelKey } from '@/features/cad/state/store';
@@ -25,6 +26,10 @@ export interface CloudApi {
   /** Open an earlier version into the workspace; the next save makes it the newest revision. */
   openVersion: (projectId: string, version: VersionSummary) => Promise<Outcome<object>>;
   remove: (id: string) => Promise<Outcome<{ removed: boolean }>>;
+  /** Unsaved work found on this device when the page opened, until restored or discarded. */
+  localCopy: LocalCopy | null;
+  restoreLocalCopy: () => void;
+  discardLocalCopy: () => void;
 }
 
 const CloudContext = createContext<CloudApi | null>(null);
@@ -52,6 +57,16 @@ export function CloudProvider({ children }: { children: ReactNode }) {
   const projects = useMemo(() => new Projects(supabaseBackend(supabase)), []);
   const saving = useRef<Promise<void> | null>(null);
   const again = useRef(false);
+
+  // Unsaved work left on this device by an earlier visit (a reload, a crash, a closed tab).
+  const [localCopy, setLocalCopy] = useState<LocalCopy | null>(() => {
+    const copy = readLocalCopy(browserStorage());
+    return copy && copy.doc.features.length > 0 ? copy : null;
+  });
+  const offering = useRef(localCopy !== null);
+  useEffect(() => {
+    offering.current = localCopy !== null;
+  }, [localCopy]);
 
   const save = useCallback(
     async (options: { asNew?: boolean; auto?: boolean } = {}) => {
@@ -172,6 +187,47 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     });
   }, [api, open, signedIn]);
 
+  // Keep a copy on this device while there are unsaved changes; none once the account has everything.
+  // While earlier unsaved work is being offered, it is not written over until restored or discarded.
+  useEffect(() => {
+    const storage = browserStorage();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const keep = () => {
+      if (offering.current) return;
+      const s = api.getState();
+      if (hasUnsavedChanges(s)) writeLocalCopy(storage, s.toDocument(), { at: new Date().toISOString(), projectId: s.cloud.id, revision: s.cloud.revision });
+      else clearLocalCopy(storage);
+    };
+    const unsubscribe = api.subscribe((s, prev) => {
+      if (s.features === prev.features && s.projectName === prev.projectName && s.cloud === prev.cloud) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(keep, LOCAL_COPY_MS);
+    });
+    // Closing or reloading the tab: write it now rather than after the wait.
+    const now = () => keep();
+    window.addEventListener('pagehide', now);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('pagehide', now);
+      if (timer) clearTimeout(timer);
+    };
+  }, [api]);
+
+  const restoreLocalCopy = useCallback(() => {
+    if (!localCopy) return;
+    const s = api.getState();
+    s.loadDocument(localCopy.doc);
+    // Unsaved: saving it goes onto the project it came from, made from the revision it was made from (a newer save there is not written over).
+    api.getState().setCloud({ ...BLANK_CLOUD, id: localCopy.meta.projectId, revision: localCopy.meta.revision });
+    if (localCopy.meta.projectId) rememberInAddress(localCopy.meta.projectId);
+    setLocalCopy(null);
+  }, [api, localCopy]);
+
+  const discardLocalCopy = useCallback(() => {
+    clearLocalCopy(browserStorage());
+    setLocalCopy(null);
+  }, []);
+
   // Leaving with changes the account does not have: the browser asks first.
   useEffect(() => {
     const onLeave = (e: BeforeUnloadEvent) => {
@@ -200,8 +256,11 @@ export function CloudProvider({ children }: { children: ReactNode }) {
         }
         return r;
       },
+      localCopy,
+      restoreLocalCopy,
+      discardLocalCopy,
     }),
-    [api, open, openVersion, projects, save, signedIn],
+    [api, discardLocalCopy, localCopy, open, openVersion, projects, restoreLocalCopy, save, signedIn],
   );
   return <CloudContext.Provider value={value}>{children}</CloudContext.Provider>;
 }
