@@ -514,6 +514,42 @@ test.describe('KashForge workspace', () => {
     expect(errors).toEqual([]);
   });
 
+  test('unsaved work survives a reload: offered back from this device, restored, or discarded', async ({ page }) => {
+    const errors = watchErrors(page);
+    await openStudio(page);
+    const tree = page.getByRole('navigation', { name: 'Model tree' });
+    await page.locator('[data-tool="box"]').click();
+    await page.getByRole('form', { name: 'New box' }).getByRole('button', { name: 'Create box' }).click();
+    await page.locator('[data-tool="cylinder"]').click();
+    await page.getByRole('form', { name: 'New cylinder' }).getByRole('button', { name: 'Create cylinder' }).click();
+    await expect(tree.getByRole('button', { name: 'Cylinder 1', exact: true })).toBeVisible();
+    // The copy is written a moment after a change.
+    await page.waitForTimeout(1500);
+
+    // The browser asks before leaving with unsaved changes; reload anyway.
+    page.once('dialog', (d) => void d.accept());
+    await page.reload();
+    await expect(page.getByTestId('cad-viewport')).toBeVisible({ timeout: 60_000 });
+    const offer = page.getByRole('region', { name: 'Unsaved work on this device' });
+    await expect(offer).toContainText('Untitled project\u201D, 2 features');
+    await expect(tree.getByRole('button', { name: 'Box 1', exact: true })).toBeHidden();
+    await offer.getByRole('button', { name: 'Restore it' }).click();
+    await expect(offer).toBeHidden();
+    await expect(tree.getByRole('button', { name: 'Box 1', exact: true })).toBeVisible();
+    await expect(tree.getByRole('button', { name: 'Cylinder 1', exact: true })).toBeVisible();
+    await expect(page.getByTestId('cad-save-status')).toHaveText('Not saved to your account');
+
+    // Discarded: not offered again.
+    await page.waitForTimeout(1500);
+    page.once('dialog', (d) => void d.accept());
+    await page.reload();
+    await page.getByRole('region', { name: 'Unsaved work on this device' }).getByRole('button', { name: 'Discard it' }).click();
+    await page.reload();
+    await expect(page.getByTestId('cad-viewport')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole('region', { name: 'Unsaved work on this device' })).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test('the licence notice names OpenCASCADE, its licence, its source and the kernel file', async ({ page }) => {
     await openStudio(page);
     await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });

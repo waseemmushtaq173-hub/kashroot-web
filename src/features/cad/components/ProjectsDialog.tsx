@@ -302,3 +302,25 @@ export function SaveProblem() {
     </div>
   );
 }
+
+/** Unsaved work found on this device from an earlier visit: restore it, or discard it. */
+export function LocalCopyOffer() {
+  const cloud = useCloud();
+  const copy = cloud.localCopy;
+  if (!copy) return null;
+  const n = copy.doc.features.length;
+  return (
+    <section aria-label="Unsaved work on this device" className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+      <span className="min-w-0 flex-1">
+        Unsaved work was found on this device: &ldquo;{copy.doc.name}&rdquo;, {n} feature{n === 1 ? '' : 's'}
+        {copy.meta.at ? `, from ${when(copy.meta.at)}` : ''}. Restore it, or discard it to start keeping a copy of what you do now.
+      </span>
+      <button type="button" onClick={cloud.restoreLocalCopy} className="font-semibold underline">
+        Restore it
+      </button>
+      <button type="button" onClick={cloud.discardLocalCopy} className="font-semibold underline">
+        Discard it
+      </button>
+    </section>
+  );
+}

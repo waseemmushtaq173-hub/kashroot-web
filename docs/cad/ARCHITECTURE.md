@@ -65,6 +65,12 @@ In the app, `persistence/projects.ts` talks to those tables and functions throug
 
 **Before saving works on the live site:** run the migration (or the updated `RUN_THIS_ONCE.sql`) in Supabase. Until then KashForge says saving is not set up yet.
 
+## Not losing work
+
+- **A copy on this device** (`persistence/localCopy.ts`): a second after each change, while there are changes the account does not have, the model is written to this browser's storage, and on closing or reloading the tab. Cleared once the account has everything. On the next visit it is offered back ("Restore it" or "Discard it"); while it is offered it is not written over. Storage that is missing, full or refused (private windows) is guarded: keeping no copy never stops the work.
+- **When something breaks** (`components/WorkspaceErrorBoundary.tsx`): an error anywhere in the workspace shows a screen that keeps the copy on this device at once and offers the project file as a download, instead of a blank page. The model is still in memory, so nothing is lost.
+- **Bad input**: `tests/cad-fuzz.spec.ts` breaks thousands of project files (keys missing, values of the wrong kind or size, duplicate ids, references to nothing or to later features, cut-off files, other versions): opening one never throws, and whatever opens obeys every rule. `tests/cad-kernel-fuzz.spec.ts` builds random models on the real kernel: every feature is a measured shape or a failure in words, and measuring and STEP export never throw.
+
 ## Exports
 
 Export downloads files made in the page; nothing is uploaded. Hidden bodies and ones that failed to build are left out.
@@ -126,7 +132,7 @@ Export downloads files made in the page; nothing is uploaded. Hidden bodies and 
 | 4 | Sketches, extrude, revolve, fillet and chamfer, measuring clearances | Done |
 | 5 | Cold-store designer: the chamber with panels, door, bins or racked cartons, cooling units, see-through view and figures; the cold store with its building, passage and chambers arranged by the booking site's rules | Done |
 | 6 | Saving to the account, autosave and versions; exports: project file, exact STEP, STL and GLB meshes | Done |
-| 7 | Hardening, performance, beta | Next |
+| 7 | Hardening: not losing work and bad input (done); performance budgets and release (next) | In progress |
 
 ## Decisions by the owner
 
@@ -152,6 +158,9 @@ Export downloads files made in the page; nothing is uploaded. Hidden bodies and 
 | `tests/cad-history.spec.ts` | Undo and redo of every kind of change, operation inputs, delete rules, history limit, save and load through the store, sketch drafts, the Measure tool's picks and stale answers | Nothing |
 | `tests/cad-chamber.spec.ts` | Chamber limits and checks, its boxes, the layout worked out by hand against coldLayout's rules (bins, and cartons on racked places), figures and formulas, tonnes only from entered kg | Nothing |
 | `tests/cad-store.spec.ts` | Store limits and checks, where arrangeStore stands each chamber (worked out by hand), turns, what does not fit, figures | Nothing |
+| `tests/cad-local-copy.spec.ts` | The copy on this device: written, read back, damaged copies refused, no storage or refused storage never throws | Nothing |
+| `tests/cad-fuzz.spec.ts` | 3,000 broken project files and 800 random chamber and store layouts: never a throw, never a non-number | Nothing |
+| `tests/cad-kernel-fuzz.spec.ts` | 40 random models on the real OpenCASCADE build: built or refused in words, measured, exported | Nothing |
 | `tests/cad-exports.spec.ts` | The STL layout byte for byte, file names | Nothing |
 | `tests/cad-projects.spec.ts` | Saving without a network: what is sent, every refusal in words, unsaved-change rules | Nothing |
 | `supabase/tests/99i_kashforge_projects.sql` | The tables' rules in Postgres: own rows only, server-side saves, stale saves refused, versions kept and pruned | Postgres 16 (`supabase/tests/run.sh`) |

@@ -47,7 +47,8 @@ function adviseFor(feature: Feature, err: KernelError): KernelError {
   }
   if (feature.type === 'shell') {
     return {
-      code: err.code,
+      // Like fillet and chamfer: the operation could not be done on this solid, said in words.
+      code: 'OPERATION_FAILED',
       message: `OpenCASCADE could not hollow this solid with a ${formatMm(feature.params.thickness)} wall. Try a thinner wall, and hollow simple solids before cutting openings into them.`,
     };
   }
