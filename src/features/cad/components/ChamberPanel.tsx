@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from 'react';
 import { AmountInput, LengthInput } from '@/features/cad/components/LengthInput';
 import { CHAMBER_FIELDS, CHAMBER_GROUP_LABELS, STORAGE_LABELS, STORAGES, type ChamberField, type ChamberGroup, type ChamberParams } from '@/features/cad/documents/chamber';
 import { arrangeChambers, storeChamber, STORE_CHAMBER_FIELDS, STORE_FIELDS, STORE_GROUP_LABELS, STORE_SIDE_LABELS, STORE_SIDES, type StoreParams } from '@/features/cad/documents/store';
-import { chamberFigures, chamberLayout, storeFigures, type Figure } from '@/features/cad/modules/coldstore/layout';
+import { chamberFigures, chamberLayout, MAX_DRAWN_BINS, storeFigures, type Figure } from '@/features/cad/modules/coldstore/layout';
 import { useCad, useCadStoreApi } from '@/features/cad/state/CadStoreProvider';
 import { cx } from '@/features/cad/utils/cx';
 
@@ -188,7 +188,11 @@ export function StoreFigures({ params, panelVolumeMm3 }: { params: StoreParams; 
       figures={storeFigures(params, arrangement, panelVolumeMm3)}
       problems={[...arrangement.problems, ...one.problems.map((p) => `Each chamber: ${p}`)]}
       notes={[...arrangement.notes, ...one.notes.map((n) => `Each chamber: ${n}`)]}
-    />
+    >
+      {params.count * one.bins > MAX_DRAWN_BINS && (
+        <p className="text-[11px] text-ink-soft">The view draws whole stacks: more than {MAX_DRAWN_BINS.toLocaleString('en-IN')} in the store are too many to draw one by one. The figures count each one.</p>
+      )}
+    </FigureList>
   );
 }
 

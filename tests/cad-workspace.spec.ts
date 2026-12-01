@@ -550,6 +550,35 @@ test.describe('KashForge workspace', () => {
     expect(errors).toEqual([]);
   });
 
+  test('load budget: JavaScript, the kernel download, and time until OpenCASCADE is ready', async ({ page }) => {
+    // Measured on a production build: about 860 KB of JavaScript and a 6.9 MB compressed kernel,
+    // ready in about 2 s on a local server. The budgets leave room, and catch a regression.
+    const sizes = { js: 0, wasm: 0 };
+    const counting: Promise<void>[] = [];
+    page.on('requestfinished', (req) =>
+      counting.push(
+        req.sizes().then(
+          (s) => {
+            if (/\.wasm(\?|$)/.test(req.url())) sizes.wasm += s.responseBodySize;
+            else if (/\.js(\?|#|$)/.test(req.url())) sizes.js += s.responseBodySize;
+          },
+          () => undefined,
+        ),
+      ),
+    );
+    const started = Date.now();
+    await page.goto('/studio/cad');
+    await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });
+    const readyMs = Date.now() - started;
+    await Promise.all(counting);
+    console.log(`load: ${(sizes.js / 1024).toFixed(0)} KB JavaScript, ${(sizes.wasm / 1024 / 1024).toFixed(2)} MB kernel, ready in ${readyMs} ms`);
+    expect(sizes.js).toBeLessThan(1100 * 1024);
+    // Sent compressed: uncompressed it is 22.9 MB.
+    expect(sizes.wasm).toBeGreaterThan(0);
+    expect(sizes.wasm).toBeLessThan(8 * 1024 * 1024);
+    expect(readyMs).toBeLessThan(20_000);
+  });
+
   test('the licence notice names OpenCASCADE, its licence, its source and the kernel file', async ({ page }) => {
     await openStudio(page);
     await expect(page.getByTestId('cad-kernel')).toHaveText('OpenCASCADE ready', { timeout: 60_000 });

@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 
 import { arrangeChambers, storeChamber, type StoreParams } from '@/features/cad/documents/store';
+import { chamberLayout, MAX_DRAWN_BINS } from '@/features/cad/modules/coldstore/layout';
 import { ChamberContents } from '@/features/cad/viewport/ChamberContents';
 import { VIEWPORT_COLORS } from '@/features/cad/viewport/theme';
 
@@ -16,6 +17,8 @@ const noRaycast = () => null;
 export function StoreContents({ params }: { params: StoreParams }) {
   const arrangement = useMemo(() => arrangeChambers(params), [params]);
   const chamber = useMemo(() => storeChamber(params), [params]);
+  // Every chamber is alike: past the limit for the whole store, each is drawn as whole stacks.
+  const stacksOnly = useMemo(() => params.count * chamberLayout(chamber).bins > MAX_DRAWN_BINS, [chamber, params.count]);
   const { passage } = arrangement;
   return (
     <group raycast={noRaycast}>
@@ -25,7 +28,7 @@ export function StoreContents({ params }: { params: StoreParams }) {
       </mesh>
       {arrangement.placements.map((pl) => (
         <group key={pl.index} position={pl.offset} rotation={[0, 0, (pl.turn * Math.PI) / 180]}>
-          <ChamberContents params={chamber} />
+          <ChamberContents params={chamber} stacksOnly={stacksOnly} />
         </group>
       ))}
     </group>

@@ -154,8 +154,12 @@ function railCopies(layout: ChamberLayout): Copies {
  * the chamber's parameters in the page; the panels are the solid
  * OpenCASCADE builds.
  */
-export function ChamberContents({ params }: { params: ChamberParams }) {
-  const layout = useMemo(() => chamberLayout(params), [params]);
+export function ChamberContents({ params, stacksOnly = false }: { params: ChamberParams; stacksOnly?: boolean }) {
+  // A cold store draws whole stacks when all its chambers together pass the limit, not just one of them.
+  const layout = useMemo(() => {
+    const l = chamberLayout(params);
+    return stacksOnly && !l.drawStacks ? { ...l, drawStacks: true } : l;
+  }, [params, stacksOnly]);
   const units = useInstances(useMemo(() => unitCopies(layout), [layout]));
   const bases = useInstances(useMemo(() => baseCopies(layout), [layout]));
   const posts = useInstances(useMemo(() => postCopies(layout), [layout]));
