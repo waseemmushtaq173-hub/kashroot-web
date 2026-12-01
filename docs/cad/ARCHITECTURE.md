@@ -132,7 +132,7 @@ Export downloads files made in the page; nothing is uploaded. Hidden bodies and 
 | 4 | Sketches, extrude, revolve, fillet and chamfer, measuring clearances | Done |
 | 5 | Cold-store designer: the chamber with panels, door, bins or racked cartons, cooling units, see-through view and figures; the cold store with its building, passage and chambers arranged by the booking site's rules | Done |
 | 6 | Saving to the account, autosave and versions; exports: project file, exact STEP, STL and GLB meshes | Done |
-| 7 | Hardening: not losing work and bad input (done); performance budgets and release (next) | In progress |
+| 7 | Hardening: not losing work, bad input, performance and memory budgets, a load budget, the release checklist ([RELEASE.md](RELEASE.md)) | Done; deploying needs the owner's sign-off |
 
 ## Decisions by the owner
 
@@ -161,6 +161,7 @@ Export downloads files made in the page; nothing is uploaded. Hidden bodies and 
 | `tests/cad-local-copy.spec.ts` | The copy on this device: written, read back, damaged copies refused, no storage or refused storage never throws | Nothing |
 | `tests/cad-fuzz.spec.ts` | 3,000 broken project files and 800 random chamber and store layouts: never a throw, never a non-number | Nothing |
 | `tests/cad-kernel-fuzz.spec.ts` | 40 random models on the real OpenCASCADE build: built or refused in words, measured, exported | Nothing |
+| `tests/cad-performance.spec.ts` | Budgets at the 500-feature limit: full build, one edit, memory over edits and rebuilds, the largest store's layout | Nothing |
 | `tests/cad-exports.spec.ts` | The STL layout byte for byte, file names | Nothing |
 | `tests/cad-projects.spec.ts` | Saving without a network: what is sent, every refusal in words, unsaved-change rules | Nothing |
 | `supabase/tests/99i_kashforge_projects.sql` | The tables' rules in Postgres: own rows only, server-side saves, stale saves refused, versions kept and pruned | Postgres 16 (`supabase/tests/run.sh`) |
