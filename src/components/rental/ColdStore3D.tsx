@@ -28,6 +28,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DoorOpen, Factory, Footprints, Layers, Maximize2, ScanEye, ShoppingCart, Volume2, X } from 'lucide-react';
 
 import { PLACE_LOOK, type Look } from '@/components/rental/placeLook';
+import { cellsOf } from '@/components/rental/three/cells';
 import { loadColdKitGeo, type ColdKitGeos } from '@/components/rental/three/coldKit';
 import { buildPlaces, buildRoute, buildShell, disposeGroup, faceWalls, makeKit, sizeLabels, wx, wz, type Cell, type InstSummary, type Origin, type Places, type PlacesState, type Shell } from '@/components/rental/three/buildStore';
 import { routeTo, type Route, type RouteLang } from '@/components/rental/walk/route';
@@ -81,20 +82,8 @@ export function placeText(c: SceneChamber, cell: Cell): string {
   }
 }
 
-/** The places of the store as cells, with what each is for the months looked at. */
-export function cellsOf(scene: StoreScene, stateOf: (c: ColdChamber, slot: string) => Look, roomOf: (c: ColdChamber, slot: string) => number): Cell[] {
-  const out: Cell[] = [];
-  for (const c of scene.chambers) {
-    c.floors.forEach((f, fi) => {
-      f.places.forEach((p, pi) => {
-        const look: Look = p.blocked ? 'blocked' : stateOf(f.row, p.slot);
-        const free = look === 'blocked' ? 0 : Math.max(0, roomOf(f.row, p.slot));
-        out.push({ chamber: c.index, floor: fi, place: pi, row: p.row, col: p.col, slot: p.slot, look, free, full: 1 - free / Math.max(1, f.k) });
-      });
-    });
-  }
-  return out;
-}
+/** The places of the store as cells (three/cells; kept here too for the views that import it from this file). */
+export { cellsOf };
 
 /** The shapes of a chamber in words: "12.2 m × 7.6 m, 8.5 m high". */
 const sizeText = (c: SceneChamber, unit: 'ft' | 'm') => `${showLength(c.rect.w, unit)} × ${showLength(c.rect.d, unit)}, ${showLength(c.h, unit)} high`;
