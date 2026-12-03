@@ -12,6 +12,7 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 
+import { HOME_GLYPH, HOME_ICON } from '@/components/landing/iconBadge';
 import { Tilt3D } from '@/components/three/Tilt3D';
 import { PORTALS } from '@/lib/auth/roles';
 import { useShowAdmin } from '@/lib/client/adminDevice';
@@ -36,8 +37,8 @@ const CARD =
 const NAME = 'relative mt-2.5 block truncate text-[15px] font-semibold leading-5 tracking-tight text-ink sm:mt-3 sm:whitespace-normal sm:text-base sm:leading-tight';
 // Not `block`: a block display would undo the clamp (line-clamp needs its own box), and the long text ran to five lines.
 const PURPOSE = 'relative mb-3 mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-ink-soft sm:line-clamp-none sm:min-h-0 sm:text-sm sm:leading-snug';
-// A forest and gold badge standing on its own ledge (globals.css .kr-icon-badge).
-const ICON = 'kr-icon-badge relative grid h-9 w-9 place-items-center rounded-xl sm:h-10 sm:w-10';
+// The same round badge as the tool tiles above (iconBadge), in the portal's own colour.
+const ICON = HOME_ICON;
 const BADGE = 'relative rounded-full border border-champagne/60 bg-champagne-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-champagne-deep sm:px-2.5 sm:text-[11px] sm:tracking-[0.14em]';
 // The button inside a card lifts and sinks with the card (the card is the link).
 const CTA = 'kr-btn-primary relative mt-auto min-h-11 w-full justify-between whitespace-nowrap !px-3 !py-1.5 !text-[13px] sm:min-h-11 sm:whitespace-normal sm:!px-5 sm:!py-2.5 sm:!text-sm group-hover:[transform:translateY(-1px)] group-hover:[box-shadow:var(--kr-btn-primary-hover-shadow)] group-active:[transform:translateY(1.5px)] group-active:[box-shadow:var(--kr-btn-primary-active-shadow)] motion-reduce:group-hover:[transform:none] motion-reduce:group-active:[transform:none]';
@@ -57,7 +58,7 @@ export function PortalGrid() {
                 <span aria-hidden className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-champagne to-transparent" />
                 <span className="flex items-start justify-between gap-3">
                   <span className={ICON}>
-                    <Icon className="h-5 w-5" aria-hidden />
+                    <Icon className={HOME_GLYPH} strokeWidth={2} aria-hidden />
                   </span>
                   <span aria-hidden className={BADGE}>{card.tag}</span>
                 </span>
@@ -91,7 +92,7 @@ function AdminCard() {
           <span aria-hidden className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-champagne to-transparent" />
           <span className="flex items-start justify-between gap-3">
             <span className={ICON}>
-              <ArrowUpRight className="h-5 w-5 rotate-45" aria-hidden />
+              <ArrowUpRight className={`${HOME_GLYPH} rotate-45`} strokeWidth={2} aria-hidden />
             </span>
             <span aria-hidden className={BADGE}>Staff</span>
           </span>

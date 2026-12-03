@@ -4,6 +4,7 @@
  *   The three tool tiles: icons at the same height, names in a box of the same height (a short name leaves the same room).
  *   The portal tiles: two across; in each row the two tiles are the same height; every name is one line, every description is
  *   two lines tall at most (and the same height on every tile), and every button is one line and the same height.
+ *   Every icon on those tiles is the same round badge, one size (34 px on a phone) with one glyph size.
  *   TrueScan's check-type buttons are all the same height; the voice assistant's example questions are all the same width;
  *   the "Use my location" button keeps its words on one line.
  * Needs a server (KR_BASE_URL says where).
@@ -41,6 +42,23 @@ for (const width of [320, 360, 390, 412]) {
         expect(near(t.nameTop, tiles[0].nameTop), `${t.name}: name starts at the same height`).toBe(true);
         expect(near(t.nameHeight, tiles[0].nameHeight), `${t.name}: name box the same height`).toBe(true);
       }
+
+      // Every icon on the page's tiles is the same round badge: one size (a little under 40 px on a phone), one glyph size.
+      const icons = await page.evaluate(() =>
+        [...document.querySelectorAll('section[aria-label="KashRoot tools"] [data-depth], #portals-heading ~ ul .kr-icon-badge, section[aria-labelledby="portals-heading"] ul .kr-icon-badge')].map((b) => {
+          const r = b.getBoundingClientRect();
+          const g = (b.querySelector('svg') as SVGElement).getBoundingClientRect();
+          return { w: r.width, h: r.height, gw: g.width, round: getComputedStyle(b).borderRadius };
+        }),
+      );
+      expect(icons.length, 'the three tool icons and the portal icons').toBeGreaterThanOrEqual(11);
+      for (const i of icons) {
+        expect(near(i.w, icons[0].w, 0.5) && near(i.h, icons[0].h, 0.5), `every icon ${Math.round(icons[0].w)} px (one is ${Math.round(i.w)}×${Math.round(i.h)})`).toBe(true);
+        expect(near(i.gw, icons[0].gw, 0.5), 'every glyph the same size').toBe(true);
+        expect(i.round, 'round').toBe('9999px');
+      }
+      expect(icons[0].w).toBeGreaterThanOrEqual(32);
+      expect(icons[0].w).toBeLessThanOrEqual(36);
 
       const grid = page.locator('#portals-heading').locator('xpath=ancestor::section[1]').locator('ul').first();
       await grid.scrollIntoViewIfNeeded();

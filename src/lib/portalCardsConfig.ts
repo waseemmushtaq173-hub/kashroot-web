@@ -16,7 +16,7 @@
  *   /farmer/dashboard, /buyer/dashboard, /tracking exist as written.
  */
 import type { LucideIcon } from 'lucide-react';
-import { BarChart3, BookOpenCheck, ShoppingBag, Snowflake, Sprout, Store, Truck, Wrench } from 'lucide-react';
+import { BarChart3, BookOpenCheck, ShoppingBag, Snowflake, Sprout, Store, Tractor, Truck } from 'lucide-react';
 
 export interface PortalCardItem {
   id: string;
@@ -70,10 +70,11 @@ export const EIGHT_PORTALS_CONFIG: PortalCardItem[] = [
     actionLabel: 'Explore Equipment',
     shortAction: 'Explore',
     shortName: 'Kissan Tools',
-    iconName: 'Wrench',
+    iconName: 'Tractor',
     emoji: '🚜',
     tag: 'Equip',
-    icon: Wrench,
+    // Orchard tractors, sprayers and harvesters: a tractor says it better than a spanner.
+    icon: Tractor,
   },
   {
     id: 'cold-storage',
