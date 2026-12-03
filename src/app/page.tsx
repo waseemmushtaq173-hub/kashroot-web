@@ -24,6 +24,7 @@ import { ArrowRight } from 'lucide-react';
 
 import { FertilizerChecker } from '@/components/fertilizer/FertilizerChecker';
 import { HeroShowcase } from '@/components/layout/HeroShowcase';
+import { HOME_GLYPH, HOME_ICON } from '@/components/landing/iconBadge';
 import { PortalGrid } from '@/components/landing/PortalGrid';
 import { LATTICE_BG } from '@/components/portal/lattice';
 import { Tilt3D } from '@/components/three/Tilt3D';
@@ -233,8 +234,8 @@ function ToolCard({ id }: { id: ToolId }) {
       <Link href={primary.href} aria-label={primary.label} data-stretched className="absolute inset-0 z-10 rounded-3xl sm:hidden" />
 
       <div className="relative flex items-start justify-between gap-3">
-        <span data-depth className={`grid h-10 w-10 shrink-0 place-items-center rounded-full sm:h-10 sm:w-10 sm:rounded-xl ${theme.iconTile}`}>
-          <Icon className="h-5 w-5" aria-hidden />
+        <span data-depth className={HOME_ICON}>
+          <Icon className={HOME_GLYPH} strokeWidth={2} aria-hidden />
         </span>
         {/* On a phone the tile is a third of the screen: the tag and the long text are left out. */}
         <span className={`hidden rounded-full px-2.5 py-0.5 text-[11px] font-semibold sm:inline ${theme.eyebrow}`}>{tool.eyebrow}</span>
