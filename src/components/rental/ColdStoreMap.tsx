@@ -42,6 +42,7 @@ import { lookLabel, PLACE_LOOK, placesOf, type Look } from '@/components/rental/
 import { StoreTopView, type ChamberCount } from '@/components/rental/three/StoreTopView';
 import { buildScene, zonesForViewer } from '@/components/rental/three/storeScene';
 import { Guard3D } from '@/components/rental/three/SceneGuard';
+import { useStoreEngine } from '@/components/rental/r3f/engine';
 import { layersText, planOf, showLength } from '@/lib/coldLayout';
 import { asBuilding, countText, unitsText, unitWord, type Building, type Storage } from '@/lib/coldStore';
 import { supabase } from '@/lib/db/client';
@@ -62,6 +63,11 @@ const ColdStore3D = dynamic(() => import('@/components/rental/ColdStore3D').then
       </div>
     </div>
   ),
+});
+// The React Three Fiber view (the 3D migration), only when switched on (r3f/engine: ?engine=r3f); the classic one otherwise.
+const ColdStoreFiber = dynamic(() => import('@/components/rental/r3f/ColdStoreFiber').then((m) => m.ColdStoreFiber), {
+  ssr: false,
+  loading: () => <div className="h-[min(62vh,520px)] w-full animate-pulse rounded-3xl bg-slate-100" aria-hidden />,
 });
 
 /** "4,480" — Indian grouping. */
@@ -347,6 +353,8 @@ export function ColdStoreExplorer({
   /** The view it opens on: the booking window opens on the 3D stadium map (not on a phone that asked to save data). */
   initialView?: ExplorerView;
 }) {
+  // Which engine draws the 3D view: classic unless switched (?engine=r3f).
+  const engine = useStoreEngine();
   const [view, setView] = useState<ExplorerView>(() => {
     if (initialView !== '3d') return initialView;
     try {
@@ -487,6 +495,9 @@ export function ColdStoreExplorer({
             drawingSoon
           ) : (
             <Guard3D>
+              {engine === 'r3f' && view !== 'walk' ? (
+                <ColdStoreFiber chambers={chambers} stateOf={stateOf} roomOf={roomOf} mode={mode} onPlace={onPlace} active={chamber?.id ?? null} onActive={onActive} building={building} mineName={mineName} />
+              ) : (
               <ColdStore3D
                 chambers={chambers}
                 stateOf={stateOf}
@@ -507,6 +518,7 @@ export function ColdStoreExplorer({
                 view={view === 'walk' ? 'walk' : 'orbit'}
                 onView={(v) => setView(v === 'walk' ? 'walk' : '3d')}
               />
+              )}
             </Guard3D>
           )}
           {chamber && (
