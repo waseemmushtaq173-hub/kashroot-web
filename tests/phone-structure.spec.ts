@@ -106,7 +106,7 @@ test.describe('on a phone, the page opens on the tool, not on a paragraph', () =
     }
   });
 
-  test('the voice assistant takes little room on a phone: one row of languages, a small mic, area controls side by side', async ({ page }) => {
+  test('the voice assistant is one small card on a phone: a heading, one row of languages, one row to ask in, no example questions', async ({ page }) => {
     await page.route('**/api/supabase/**', (route) => route.fulfill({ json: [] }));
     await page.goto('/', { waitUntil: 'load' });
     await page.waitForTimeout(2000);
@@ -116,25 +116,26 @@ test.describe('on a phone, the page opens on the tool, not on a paragraph', () =
       const rect = (e: Element) => e.getBoundingClientRect();
       const langs = [...el.querySelectorAll('[role="group"][aria-label="Language"] button')].map((b) => rect(b));
       const mic = [...el.querySelectorAll('button')].find((b) => /Speak your question|Stop listening/.test(b.getAttribute('aria-label') ?? ''))!;
-      const here = [...el.querySelectorAll('button')].find((b) => /Use my location|Finding/.test(b.textContent ?? ''))!;
-      const state = el.querySelector('select')!;
-      const examples = [...el.querySelectorAll('[role="group"][aria-label="Try saying"] button')].filter((b) => rect(b).width > 0);
+      const box = el.querySelector('input')!;
+      const ask = [...el.querySelectorAll('button[type="submit"]')][0]!;
       return {
         height: rect(el).height,
         langCount: langs.length,
         langRows: new Set(langs.map((r) => Math.round(r.top))).size,
         mic: rect(mic).width,
-        areaRows: new Set([Math.round(rect(here).top), Math.round(rect(state).top)]).size,
-        examples: examples.length,
+        askRow: new Set([rect(mic), rect(box), rect(ask)].map((r) => Math.round(r.top + r.height / 2))).size,
+        examples: el.querySelectorAll('[role="group"][aria-label="Try saying"]').length,
+        area: [...el.querySelectorAll('button')].filter((b) => /Use my location/.test(b.textContent ?? '')).length,
       };
     });
     expect(m.langCount, 'five languages').toBe(5);
     expect(m.langRows, 'all the languages sit in one row').toBe(1);
-    expect(m.mic, 'the microphone is 64 px, not 80').toBeLessThanOrEqual(66);
-    expect(m.mic).toBeGreaterThanOrEqual(56);
-    expect(m.areaRows, '"Use my location" and the state box share a row').toBe(1);
-    expect(m.examples, 'three example questions on a phone').toBeLessThanOrEqual(3);
-    expect(m.height, `the whole panel is ${Math.round(m.height)} px tall (it was 837)`).toBeLessThanOrEqual(600);
+    expect(m.mic, 'the microphone is a 48 px button beside the box').toBeLessThanOrEqual(52);
+    expect(m.mic).toBeGreaterThanOrEqual(44);
+    expect(m.askRow, 'the microphone, the question box and Ask share one row').toBe(1);
+    expect(m.examples, 'no example questions').toBe(0);
+    expect(m.area, 'no area controls in the card').toBe(0);
+    expect(m.height, `the whole card is ${Math.round(m.height)} px tall (it was 837, then 600)`).toBeLessThanOrEqual(260);
   });
 
   test('text is a step smaller on a phone: no heading above 28 px, the page text 15 px, text boxes still 16 px (no zoom when tapped)', async ({ page }) => {

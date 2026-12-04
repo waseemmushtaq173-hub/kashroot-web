@@ -2,7 +2,8 @@
 
 /**
  * The portal's sections as tabs: a vertical list in the sidebar (MENU) or a
- * row of pills that scrolls sideways on smaller screens. Both are real tabs
+ * grid of buttons above the page on smaller screens: two across on a phone (an odd last one takes the whole row), a wrapping
+ * row of pills from 640 px; every section in sight, nothing to swipe sideways for. Both are real tabs
  * (role="tab", aria-selected) for one panel, with the arrow keys moving
  * between them and Enter opening one. A count shows as a badge and is part of
  * the tab's name ("Orders 3"), as before.
@@ -81,7 +82,7 @@ export function ShellTabs({
       aria-label={label}
       aria-orientation={orientation}
       onKeyDown={onKeyDown}
-      className={vertical ? 'flex flex-col gap-1' : 'flex w-max gap-2'}
+      className={vertical ? 'flex flex-col gap-1' : 'grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-wrap'}
     >
       {tabs.map(({ id, label: name, icon: Icon, count }, index) => {
         const hue = SPECTRUM[index % SPECTRUM.length];
@@ -148,12 +149,13 @@ export function ShellTabs({
             aria-controls={panelId}
             tabIndex={id === current ? 0 : -1}
             onClick={() => onSelect(id)}
-            className={`inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full px-5 text-base font-semibold ring-1 transition ${FOCUS} ${theme.outline} ${
+            className={`flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-2xl px-3 py-1.5 text-left text-[15px] font-semibold leading-tight ring-1 transition sm:inline-flex sm:w-auto sm:shrink-0 sm:whitespace-nowrap sm:rounded-full sm:px-5 sm:text-base ${FOCUS} ${theme.outline} ${
               active ? `${theme.solid} shadow-md ring-transparent` : 'bg-white/90 text-slate-700 shadow-sm ring-slate-900/10 hover:bg-white hover:text-slate-900'
             }`}
           >
             {Icon && <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />}
-            {name}
+            {/* A phone: a long name wraps onto a second line inside its button instead of pushing the row off the screen. */}
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere] sm:flex-none">{name}</span>
             {badge}
           </button>
         );

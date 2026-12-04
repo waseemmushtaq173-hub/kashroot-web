@@ -219,28 +219,28 @@ export function PortalShell({
         </div>
       )}
 
-      {/* Sections as pills: on smaller screens (the sidebar has them on large ones), and on standalone pages. */}
+      {/* Sections as buttons on smaller screens (the sidebar has them on large ones), and on standalone pages: all in sight at once,
+          two across on a phone and a wrapping row from 640 px; never a row that has to be swiped sideways. */}
       {(tabs.length > 0 || navItems.length > 0) && (
-        <nav
-          aria-label={`${title} sections`}
-          className={`-mx-4 mt-6 overflow-x-auto px-4 pb-1 pt-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 [&::-webkit-scrollbar]:hidden ${standalone ? '' : 'lg:hidden'}`}
-        >
-          <div className="flex w-max gap-2">
-            {tabs.length > 0 && <ShellTabs tabs={tabs} activeTab={activeTab} onSelect={(id) => select(id)} theme={theme} orientation="horizontal" idPrefix={`${ids}-pill`} panelId={panelId} label="Sections" />}
-            {navItems.map(({ label, href, icon: Icon, active }) => (
-              <Link
-                key={href}
-                href={href}
-                aria-current={active ? 'page' : undefined}
-                className={`inline-flex min-h-12 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-5 text-base font-semibold no-underline ring-1 transition hover:no-underline ${FOCUS} ${theme.outline} ${
-                  active ? theme.solid : 'bg-white text-ink ring-forest-line shadow-sm hover:bg-forest-soft'
-                }`}
-              >
-                <Icon className="h-[18px] w-[18px]" aria-hidden />
-                {label}
-              </Link>
-            ))}
-          </div>
+        <nav aria-label={`${title} sections`} className={`mt-6 flex flex-col gap-2 ${standalone ? '' : 'lg:hidden'}`}>
+          {tabs.length > 0 && <ShellTabs tabs={tabs} activeTab={activeTab} onSelect={(id) => select(id)} theme={theme} orientation="horizontal" idPrefix={`${ids}-pill`} panelId={panelId} label="Sections" />}
+          {navItems.length > 0 && (
+            <div className="grid grid-cols-2 gap-2 [&>*:last-child:nth-child(odd)]:col-span-2 sm:flex sm:flex-wrap">
+              {navItems.map(({ label, href, icon: Icon, active }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex min-h-12 w-full items-center gap-2 rounded-2xl px-3 py-1.5 text-[15px] font-semibold leading-tight no-underline ring-1 transition hover:no-underline sm:inline-flex sm:w-auto sm:shrink-0 sm:whitespace-nowrap sm:rounded-full sm:px-5 sm:text-base ${FOCUS} ${theme.outline} ${
+                    active ? theme.solid : 'bg-white text-ink ring-forest-line shadow-sm hover:bg-forest-soft'
+                  }`}
+                >
+                  <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere] sm:flex-none">{label}</span>
+                </Link>
+              ))}
+            </div>
+          )}
         </nav>
       )}
 
