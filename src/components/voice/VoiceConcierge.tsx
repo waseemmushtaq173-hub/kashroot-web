@@ -18,8 +18,8 @@
  * Kashmiri sentences are the ones the editors wrote (lib/kashmiri/phrases.ts),
  * so a card for a Kashmiri speaker is shown in Urdu, and says so.
  *
- * The first suggestions follow the person's area (lib/region.ts): apples and
- * walnuts in Kashmir, cardamom and pepper in Kerala. `compact` is the
+ * One small card: a heading, the languages and one row to ask in (microphone, question box, Ask); no example questions,
+ * and the conversation shows only once there is one. `compact` is the
  * floating panel's layout (FloatingVoice); `autoListen` starts listening as
  * it opens.
  */
@@ -28,7 +28,6 @@ import { useRouter } from 'next/navigation';
 import { Check, CircleAlert, Keyboard, Loader2, Mic, MicOff, Send, Sparkles, Square, Volume2, X } from 'lucide-react';
 
 import { KashmiriKeys } from '@/components/kashmiri/KashmiriKeys';
-import { RegionChip } from '@/components/voice/RegionChip';
 import { heard, LangPicker, type VoiceLang } from '@/components/voice/VoiceButtons';
 import { useAssistant } from '@/lib/client/assistant';
 import { ksText } from '@/lib/kashmiri/phrases';
@@ -36,39 +35,8 @@ import { bhashiniAsrAvailable, isRtl, listen, noListenHelp, recognitionAvailable
 import { loadAccount } from '@/lib/db/client';
 import { detectReplyLang, rememberedLang, rememberLang } from '@/lib/langDetect';
 import { actionSentence, openingLine, voiceAction, type VoiceAction } from '@/lib/navIntent';
-import { cropNamed, useRegion, type Crop } from '@/lib/region';
 
-interface Suggestion {
-  text: string;
-  /** Set for a line not in the picked language's script (the owner's romanised Kashmiri). */
-  dir?: 'ltr';
-}
-
-/**
- * The first suggestions name the area's own crops. Kashmiri lines are the
- * editors' sentences (lib/kashmiri/phrases.ts) and two the owner gave.
- */
-function suggestionsFor(lang: VoiceLang, crops: Crop[]): Suggestion[] {
-  if (lang === 'ks') {
-    return [
-      ...([1, 2, 3, 4] as const).map((i) => ({ text: ksText(`assistant.suggest.${i}`) })),
-      { text: 'Sopore mandi manz kya bhaav chhu az?', dir: 'ltr' as const },
-      { text: 'Me chhu 50 dabbe seeb sozun', dir: 'ltr' as const },
-    ];
-  }
-  const c1 = crops[0] ?? cropNamed('Apple')!;
-  const c2 = crops[1] ?? (crops.length ? crops[0] : cropNamed('Walnut')!);
-  // Apple growers (and anyone whose area is not known yet: KashRoot starts in Kashmir).
-  const apples = !crops.length || crops.some((c) => c.name === 'Apple');
-  const lines: Record<'en' | 'hi' | 'ur', string[]> = {
-    en: [`Today’s ${c1.label.en.toLowerCase()} rate`, `Find the cheapest ${c2.label.en.toLowerCase()}`, ...(apples ? ['Sell 50 boxes of apples'] : []), 'Rain forecast for my district this week', 'How do I book cold storage?'],
-    hi: [`आज ${c1.label.hi} का भाव`, `सबसे कम दाम में ${c2.label.hi}`, ...(apples ? ['50 पेटी सेब बेचने हैं'] : []), 'इस हफ़्ते बारिश का अनुमान', 'कोल्ड स्टोरेज कैसे बुक करें?'],
-    ur: [`آج ${c1.label.ur} کا بھاؤ`, `سب سے کم دام میں ${c2.label.ur}`, ...(apples ? ['50 پیٹی سیب بیچنے ہیں'] : []), 'اس ہفتے بارش کی پیشگوئی', 'کولڈ اسٹوریج کیسے بک کریں؟'],
-  };
-  return lines[lang === 'doi' ? 'hi' : lang].map((text) => ({ text }));
-}
-
-const PLACEHOLDER: Record<'en' | 'hi' | 'ur', string> = { en: 'Or type it here…', hi: 'अपना सवाल लिखें…', ur: 'اپنا سوال لکھیں…' };
+const PLACEHOLDER: Record<'en' | 'hi' | 'ur', string> = { en: 'Your question…', hi: 'अपना सवाल लिखें…', ur: 'اپنا سوال لکھیں…' };
 
 /** The lang attribute for text in this language (fonts, screen readers). */
 const langAttr = (l: VoiceLang) => (l === 'en' ? undefined : l);
@@ -133,11 +101,8 @@ export function VoiceConcierge({ compact = false, autoListen = false, onNavigate
   const [listening, setListening] = useState(false);
   const [canListen, setCanListen] = useState(false);
   const [listenHelp, setListenHelp] = useState<string | null>(null);
-  const [district, setDistrict] = useState<string | null>(null);
   const [card, setCard] = useState<Card | null>(null);
   const { turns, ask, thinking, speaking, say, stop, notice, setNotice, configured } = useAssistant();
-  // The area's crops (RegionChip below finds the area, also from the district in My details).
-  const { crops } = useRegion();
   const stopListening = useRef<(() => void) | null>(null);
   /** A price question's card, read once the answer has been read. */
   const cardAfterAnswer = useRef(false);
@@ -147,7 +112,6 @@ export function VoiceConcierge({ compact = false, autoListen = false, onNavigate
   const t = ksText;
   const ks = lang === 'ks';
   const speechLang = heard(lang);
-  const suggestions = suggestionsFor(lang, crops);
   const inputId = compact ? 'voice-question-float' : 'voice-question';
 
   const sayCard = (c: Card) => {
@@ -219,7 +183,6 @@ export function VoiceConcierge({ compact = false, autoListen = false, onNavigate
     void loadAccount()
       .then((a) => {
         if (a?.lang) setLang(a.lang === 'hi' && dogriRemembered() ? 'doi' : a.lang);
-        if (a?.district) setDistrict(a.district);
       })
       .catch(() => undefined);
     return () => {
@@ -261,25 +224,21 @@ export function VoiceConcierge({ compact = false, autoListen = false, onNavigate
   const rtl = isRtl(speechLang) ? 'rtl' : undefined;
   const cl = card ? cardText(card.lang) : 'en';
 
+  // Something to show under the question box: the conversation (nothing at all before the first question).
+  const talking = turns.length > 0 || !!interim || thinking || !!card;
+  const status = listening ? 'listening' : thinking ? 'thinking' : speaking ? 'speaking' : null;
+
   return (
     <div
       data-voice-panel={compact ? undefined : ''}
-      className={compact ? 'relative p-4 sm:p-5' : 'relative overflow-hidden rounded-3xl bg-white/80 p-3 shadow-[0_18px_44px_rgba(15,23,42,0.12)] ring-1 ring-white/70 backdrop-blur-xl sm:p-5'}
+      className={compact ? 'relative p-4 sm:p-5' : 'relative overflow-hidden rounded-3xl bg-white/80 p-3 shadow-[0_12px_32px_rgba(15,23,42,0.10)] ring-1 ring-white/70 backdrop-blur-xl sm:p-4'}
     >
-      {!compact && <div aria-hidden className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-gradient-to-br from-amber-300/50 to-rose-300/40 blur-3xl" />}
-      <div className="relative flex flex-wrap items-center justify-between gap-2 sm:gap-4">
-        <div>
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden /> Voice assistant
-          </p>
-          {compact ? (
-            <h2 id="voice-panel-title" className="font-display mt-2 pe-12 text-xl font-semibold tracking-tight text-slate-900">Speak, KashRoot does the rest</h2>
-          ) : (
-            <>
-              <h2 className="font-display mt-1.5 text-lg font-semibold tracking-tight text-slate-900 sm:mt-2 sm:text-2xl">Ask KashRoot anything</h2>
-            </>
-          )}
-        </div>
+      {/* One small heading and the languages; then one row to ask in: the microphone, the box and Ask. No example questions, no
+          empty answer box: the conversation shows only once there is one. */}
+      <div className="relative flex flex-wrap items-center justify-between gap-2">
+        <h2 id={compact ? 'voice-panel-title' : undefined} className={`flex items-center gap-1.5 font-display font-semibold tracking-tight text-slate-900 ${compact ? 'pe-12 text-lg' : 'text-base sm:text-lg'}`}>
+          <Sparkles className="h-4 w-4 shrink-0 text-amber-600" aria-hidden /> Ask KashRoot
+        </h2>
         <LangPicker
           dogri
           className="w-full sm:w-auto"
@@ -291,58 +250,65 @@ export function VoiceConcierge({ compact = false, autoListen = false, onNavigate
         />
       </div>
       {lang === 'doi' && <p className="relative mt-2 text-xs text-slate-500">Dogri: no browser can hear or speak Dogri yet, so KashRoot listens and answers in Hindi.</p>}
-      <RegionChip district={district} className="relative mt-3" />
       {configured === false && (
-        <p role="alert" className="relative mt-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+        <p role="alert" className="relative mt-3 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
           <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Basic mode: ask about mandi prices, the weather and spraying, or how to use KashRoot. For crop problems, use Ask an expert.
         </p>
       )}
 
-      <div className={`relative grid gap-3 sm:gap-4 ${compact ? 'mt-4' : 'mt-2.5 sm:mt-3 md:grid-cols-[auto_1fr] md:items-start'}`}>
-        <div className={compact ? 'flex items-center gap-4' : 'flex items-center gap-3 md:flex-col'}>
-          <button
-            type="button"
-            onClick={toggleListening}
-            aria-pressed={listening}
-            aria-label={listening ? 'Stop listening' : 'Speak your question'}
-            className={`group relative grid shrink-0 cursor-pointer place-items-center rounded-full bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 text-white shadow-[0_18px_40px_rgba(234,88,12,0.45),inset_0_-8px_20px_rgba(0,0,0,0.2),inset_0_8px_16px_rgba(255,255,255,0.35)] transition hover:scale-105 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-amber-500 motion-reduce:transition-none ${compact ? 'h-20 w-20' : 'h-16 w-16 sm:h-24 sm:w-24'}`}
+      <div className="relative mt-3 min-w-0">
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(draft);
+            }}
           >
-            {listening && (
-              <>
-                <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-orange-400/40 motion-reduce:animate-none" />
-                <span aria-hidden className="absolute -inset-3 animate-pulse rounded-full ring-4 ring-orange-300/60 motion-reduce:animate-none" />
-              </>
-            )}
-            {listening ? <MicOff className={`relative ${compact ? 'h-8 w-8' : 'h-7 w-7 sm:h-10 sm:w-10'}`} aria-hidden /> : <Mic className={`relative ${compact ? 'h-8 w-8' : 'h-7 w-7 sm:h-10 sm:w-10'}`} aria-hidden />}
-          </button>
-          <div className={compact ? 'min-w-0' : 'flex min-w-0 flex-col items-start gap-1 md:items-center md:gap-3'}>
-            <p className="text-sm font-medium text-slate-600" aria-live="polite">
-              {ks ? (
-                <span lang="ks">{listening ? t('assistant.listening') : thinking ? t('assistant.thinking') : speaking ? t('assistant.speaking') : canListen ? t('assistant.tap') : t('assistant.placeholder')}</span>
-              ) : listening ? 'Listening…' : thinking ? 'Thinking…' : speaking ? 'Speaking…' : canListen ? 'Tap and speak' : 'Type below'}
-            </p>
-            {ks && canListen && <p lang="ks" dir="rtl" className="max-w-[10rem] text-center text-xs text-slate-500">{t('assistant.speak_hint')}</p>}
-            {listenHelp && <p className="max-w-[12rem] text-xs text-amber-800">{listenHelp}</p>}
-            {speaking && (
-              <button type="button" onClick={stop} className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900/5 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-900/10">
-                <Square className="h-3.5 w-3.5" aria-hidden /> Stop voice
+            <button
+              type="button"
+              onClick={toggleListening}
+              aria-pressed={listening}
+              aria-label={listening ? 'Stop listening' : 'Speak your question'}
+              // A browser that cannot listen (Firefox, Brave) shows the microphone faded; a tap says to type instead.
+              title={canListen ? undefined : 'This browser cannot listen: type your question'}
+              className={`relative grid h-12 w-12 shrink-0 cursor-pointer place-items-center rounded-full ${canListen ? '' : 'opacity-60'} bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 text-white shadow-[0_8px_18px_rgba(234,88,12,0.35),inset_0_-4px_10px_rgba(0,0,0,0.18)] transition hover:scale-105 focus-visible:outline focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-amber-500 motion-reduce:transition-none`}
+            >
+              {listening && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-orange-400/40 motion-reduce:animate-none" />}
+              {listening ? <MicOff className="relative h-5 w-5" aria-hidden /> : <Mic className="relative h-5 w-5" aria-hidden />}
+            </button>
+            <label className="sr-only" htmlFor={inputId}>Your question</label>
+            <input
+              id={inputId}
+              ref={inputRef}
+              dir={rtl}
+              lang={langAttr(lang)}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={ks ? t('assistant.placeholder') : PLACEHOLDER[cardText(lang)]}
+              className="min-h-12 min-w-0 flex-1 rounded-xl border-0 bg-white px-3 py-2.5 text-slate-900 shadow-sm ring-1 ring-inset ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-orange-500"
+            />
+            {ks && (
+              <button type="button" onClick={() => setKeys((v) => !v)} aria-pressed={keys} aria-label="Kashmiri letters" title="Kashmiri letters (ٲ ۄ ؠ …)" className="inline-flex cursor-pointer items-center rounded-xl bg-white px-3 text-slate-700 shadow-sm ring-1 ring-inset ring-slate-200 hover:bg-amber-50">
+                <Keyboard className="h-5 w-5" aria-hidden />
               </button>
             )}
-          </div>
-        </div>
-
-        <div className="min-w-0">
-          <div ref={listRef} className={`${compact ? 'max-h-64' : 'max-h-80'} min-h-[9rem] space-y-3 overflow-y-auto rounded-2xl bg-slate-50/80 p-3 ring-1 sm:p-4 ring-slate-900/5`} aria-live="polite">
-            {/* A phone shows the first three example questions, each the full width (a tidy list, not pills of three sizes); the rest are for wider screens. */}
-            {turns.length === 0 && !interim && !card && (
-              <div role="group" aria-label="Try saying" className="flex flex-wrap gap-1.5 max-sm:[&>button:nth-child(n+4)]:hidden sm:gap-2">
-                {suggestions.map((s) => (
-                  <button key={s.text} type="button" dir={s.dir ?? rtl} lang={s.dir ? undefined : langAttr(lang)} onClick={() => send(s.text)} className="min-h-11 cursor-pointer rounded-full bg-white px-4 py-1.5 text-start text-[13px] text-slate-700 ring-1 max-sm:w-full sm:px-3 sm:text-sm ring-slate-900/10 transition hover:bg-amber-50 hover:ring-amber-300">
-                    {s.text}
-                  </button>
-                ))}
-              </div>
-            )}
+            <button type="submit" disabled={!draft.trim() || thinking} className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50">
+              <Send className="h-4 w-4" aria-hidden /> {ks ? <span lang="ks">{t('assistant.ask')}</span> : 'Ask'}
+            </button>
+          </form>
+          {(status || listenHelp) && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-slate-600" aria-live="polite">
+              {status && (ks ? <span lang="ks">{t(`assistant.${status}`)}</span> : <span>{status === 'listening' ? 'Listening…' : status === 'thinking' ? 'Thinking…' : 'Speaking…'}</span>)}
+              {listenHelp && <span className="text-xs text-amber-800">{listenHelp}</span>}
+              {speaking && (
+                <button type="button" onClick={stop} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900/5 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-900/10">
+                  <Square className="h-3.5 w-3.5" aria-hidden /> Stop voice
+                </button>
+              )}
+            </div>
+          )}
+          {talking && (
+            <div ref={listRef} className={`mt-3 ${compact ? 'max-h-64' : 'max-h-80'} space-y-3 overflow-y-auto rounded-2xl bg-slate-50/80 p-3 ring-1 ring-slate-900/5 sm:p-4`} aria-live="polite">
             {turns.map((turn, i) => (
               <div key={i} className={`flex flex-col ${turn.role === 'user' ? 'items-end' : 'items-start'}`}>
                 <p
@@ -403,39 +369,11 @@ export function VoiceConcierge({ compact = false, autoListen = false, onNavigate
                 </div>
               </section>
             )}
-          </div>
-
-          <form
-            className="mt-3 flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              send(draft);
-            }}
-          >
-            <label className="sr-only" htmlFor={inputId}>Your question</label>
-            <input
-              id={inputId}
-              ref={inputRef}
-              dir={rtl}
-              lang={langAttr(lang)}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder={ks ? t('assistant.placeholder') : PLACEHOLDER[cardText(lang)]}
-              className="min-h-11 min-w-0 flex-1 rounded-xl border-0 bg-white px-4 py-2.5 text-slate-900 sm:min-h-12 sm:py-3 shadow-sm ring-1 ring-inset ring-slate-200 placeholder:text-slate-400 focus:ring-2 focus:ring-orange-500"
-            />
-            {ks && (
-              <button type="button" onClick={() => setKeys((v) => !v)} aria-pressed={keys} aria-label="Kashmiri letters" title="Kashmiri letters (ٲ ۄ ؠ …)" className="inline-flex cursor-pointer items-center rounded-xl bg-white px-3 text-slate-700 shadow-sm ring-1 ring-inset ring-slate-200 hover:bg-amber-50">
-                <Keyboard className="h-5 w-5" aria-hidden />
-              </button>
-            )}
-            <button type="submit" disabled={!draft.trim() || thinking} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50">
-              <Send className="h-4 w-4" aria-hidden /> {ks ? <span lang="ks">{t('assistant.ask')}</span> : 'Ask'}
-            </button>
-          </form>
+            </div>
+          )}
           {ks && keys && <KashmiriKeys className="mt-2" target={inputRef} value={draft} onChange={setDraft} />}
           {notice && <p role="status" className="mt-2 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700 ring-1 ring-slate-200">{notice}</p>}
-          <p className="mt-2 text-xs text-slate-500">Prices: Agmarknet (Govt. of India). Weather: Open-Meteo. Crop advice is general — check doses with an agronomist.</p>
-        </div>
+          <p className="mt-2 text-[11px] leading-snug text-slate-500">Prices: Agmarknet (Govt. of India). Weather: Open-Meteo. Crop advice is general — check doses with an agronomist.</p>
       </div>
     </div>
   );

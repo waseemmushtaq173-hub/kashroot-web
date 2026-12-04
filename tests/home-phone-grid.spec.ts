@@ -5,8 +5,7 @@
  *   The portal tiles: two across; in each row the two tiles are the same height; every name is one line, every description is
  *   two lines tall at most (and the same height on every tile), and every button is one line and the same height.
  *   Every icon on those tiles is the same round badge, one size (34 px on a phone) with one glyph size.
- *   TrueScan's check-type buttons are all the same height; the voice assistant's example questions are all the same width;
- *   the "Use my location" button keeps its words on one line.
+ *   TrueScan's check-type buttons are all the same height; the voice assistant is one small card with no example questions.
  * Needs a server (KR_BASE_URL says where).
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -97,7 +96,7 @@ for (const width of [320, 360, 390, 412]) {
       }
     });
 
-    test('TrueScan buttons, example questions and the location button are tidy', async ({ page }) => {
+    test('TrueScan buttons and the voice card are tidy', async ({ page }) => {
       test.setTimeout(90_000);
       await open(page);
 
@@ -107,18 +106,12 @@ for (const width of [320, 360, 390, 412]) {
       for (const h of heights) expect(near(h, heights[0]), `every check-type button is ${Math.round(heights[0])} px tall (one is ${Math.round(h)})`).toBe(true);
       expect(heights[0]).toBeGreaterThanOrEqual(44);
 
-      const asks = await page.getByRole('group', { name: 'Try saying' }).getByRole('button').evaluateAll((els) =>
-        els.filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.getBoundingClientRect().width),
-      );
-      expect(asks.length).toBeGreaterThanOrEqual(1);
-      for (const w of asks) expect(near(w, asks[0]), 'the example questions are one width, a tidy list').toBe(true);
-
-      const locate = page.getByRole('button', { name: 'Use my location' });
-      const box = (await locate.boundingBox())!;
-      expect(box.height, '"Use my location" stays on one line').toBeLessThan(52);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
-      const list = (await page.getByLabel('Your state').boundingBox())!;
-      expect(list.x + list.width).toBeLessThanOrEqual(width);
+      // The voice assistant: one small card, no example questions, nothing cut off.
+      const voice = page.locator('[data-voice-panel]').first();
+      await expect(voice.getByRole('group', { name: 'Try saying' })).toHaveCount(0);
+      const vb = (await voice.boundingBox())!;
+      expect(vb.height, 'the voice card is small').toBeLessThanOrEqual(260);
+      expect(vb.x + vb.width).toBeLessThanOrEqual(width);
 
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
     });

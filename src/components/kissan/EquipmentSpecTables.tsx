@@ -123,7 +123,7 @@ export function EquipmentSpecTables({ className = '' }: { className?: string }) 
             <p className="text-xs text-slate-500">Typical specification sheets · indicative prices · subsidy schemes</p>
           </div>
         </div>
-        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Type of equipment">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Type of equipment">
           {CATEGORY_LABELS.map((c) => (
             <button
               key={c}
