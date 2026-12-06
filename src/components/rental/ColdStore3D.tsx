@@ -28,7 +28,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DoorOpen, Factory, Footprints, Layers, Maximize2, ScanEye, ShoppingCart, Volume2, X } from 'lucide-react';
 
 import { PLACE_LOOK, type Look } from '@/components/rental/placeLook';
-import { cellsOf } from '@/components/rental/three/cells';
+import { cellsOf, placeText } from '@/components/rental/three/cells';
 import { loadColdKitGeo, type ColdKitGeos } from '@/components/rental/three/coldKit';
 import { buildPlaces, buildRoute, buildShell, disposeGroup, faceWalls, makeKit, sizeLabels, wx, wz, type Cell, type InstSummary, type Origin, type Places, type PlacesState, type Shell } from '@/components/rental/three/buildStore';
 import { routeTo, type Route, type RouteLang } from '@/components/rental/walk/route';
@@ -59,31 +59,8 @@ export interface PlaceHolder {
   variety?: string | null;
 }
 
-/** A place in words: "Chamber 2 · Floor 1 · Row 3, stack 4 · 4 bins free". */
-export function placeText(c: SceneChamber, cell: Cell): string {
-  const f = c.floors[cell.floor];
-  const st = c.storage;
-  const at = `${f.row.name} · ${placeLabel(cell.slot)}`;
-  switch (cell.look) {
-    case 'free':
-      return `${at} · ${countText(cell.free, st)} free`;
-    case 'part':
-      return `${at} · shared, room for ${cell.free.toLocaleString('en-IN')} of ${countText(f.k, st)}`;
-    case 'selected':
-      return `${at} · your choice (${countText(cell.free, st)})`;
-    case 'held':
-      return `${at} · ${PLACE_LOOK.held.label}`;
-    case 'booked':
-      return `${at} · ${PLACE_LOOK.booked.label}`;
-    case 'mine':
-      return `${at} · your ${unitWord(st)}`;
-    default:
-      return `${at} · no place here`;
-  }
-}
-
-/** The places of the store as cells (three/cells; kept here too for the views that import it from this file). */
-export { cellsOf };
+/** The places of the store as cells, and a place in words (three/cells; kept here too for the views that import them from this file). */
+export { cellsOf, placeText };
 
 /** The shapes of a chamber in words: "12.2 m × 7.6 m, 8.5 m high". */
 const sizeText = (c: SceneChamber, unit: 'ft' | 'm') => `${showLength(c.rect.w, unit)} × ${showLength(c.rect.d, unit)}, ${showLength(c.h, unit)} high`;
