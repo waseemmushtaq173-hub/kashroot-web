@@ -48,6 +48,8 @@ const CSP = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
+  // No AI-agent instruction files (AGENTS.md / CLAUDE.md): `next dev` would otherwise write them into the project.
+  agentRules: false,
   // When this version was built: Admin → Security counts "since the last fix" from it.
   env: {
     NEXT_PUBLIC_BUILT_AT: new Date().toISOString(),
