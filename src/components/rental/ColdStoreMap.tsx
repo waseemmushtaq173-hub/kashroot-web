@@ -495,8 +495,8 @@ export function ColdStoreExplorer({
             drawingSoon
           ) : (
             <Guard3D>
-              {engine === 'r3f' && view !== 'walk' ? (
-                <ColdStoreFiber chambers={chambers} stateOf={stateOf} roomOf={roomOf} mode={mode} onPlace={onPlace} active={chamber?.id ?? null} onActive={onActive} building={building} mineName={mineName} />
+              {engine === 'r3f' ? (
+                <ColdStoreFiber chambers={chambers} stateOf={stateOf} roomOf={roomOf} mode={mode} onPlace={onPlace} active={chamber?.id ?? null} onActive={onActive} building={building} mineName={mineName} view={view === 'walk' ? 'walk' : 'orbit'} />
               ) : (
               <ColdStore3D
                 chambers={chambers}
