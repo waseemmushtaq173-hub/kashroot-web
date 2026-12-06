@@ -9,17 +9,19 @@
  *                        (drawn from above, from the side and in 3D)
  *   4 Payment details    bank account (typed twice) and / or UPI
  *   5 Check and publish  the store in words and in 3D, then Publish
- * Everything typed is kept on this phone until it is saved (nothing is lost
- * when the owner leaves a step half-done). The drawings and the 3D view come
+ * Everything typed is kept until it is saved — on this phone and on the
+ * owner's account (saved_state cold_wizard:…, so another phone opens it too)
+ * — and nothing is lost when the owner leaves a step half-done. The drawings and the 3D view come
  * from the very rows that are saved (lib/coldStore storeModel). A new store
  * stays hidden from farmers until it is published.
  */
-import { useCallback, useDeferredValue, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, Loader2, Rocket, X } from 'lucide-react';
 import { asksToVerify, openIdentityCheck } from '@/lib/client/identityCheck';
 import { toast } from '@/lib/client/toast';
 
 import { Btn, Panel, PORTAL_THEMES } from '@/components/portal/kit';
+import { coldDraftOnAccount, keepColdDraft } from '@/lib/db/saved';
 import { ChambersStep } from '@/components/rental/owner/ChambersStep';
 import { PayoutFields, payoutDraftOf, savePayoutDraft } from '@/components/rental/owner/PaymentStep';
 import { ReviewStep } from '@/components/rental/owner/ReviewStep';
@@ -39,15 +41,18 @@ const STEPS: { n: Step; title: string }[] = [
   { n: 5, title: 'Check and publish' },
 ];
 
-/** What is typed is kept on this device, per owner and store, until it is saved. */
+/** What is typed is kept on this device, per owner and store, until it is saved — and on the owner's account (keepDraft). */
 const keyOf = (owner: string, listing: string | null) => `kr_cold_wizard:${owner}:${listing ?? 'new'}`;
+/** A draft kept before newer boxes were added gets them, empty (the defaults), at every level; one that still cannot be read is null. */
+function usable(raw: unknown): StoreDraft | null {
+  const d = completeDraft(raw);
+  if (!d) return null;
+  storeModel(d); // throws for a draft that cannot be read: dropped, never allowed to lock the owner out
+  return d;
+}
 function readLocal(key: string): StoreDraft | null {
   try {
-    // A draft kept before newer boxes were added gets them, empty (the defaults), at every level.
-    const d = completeDraft(JSON.parse(localStorage.getItem(key) ?? 'null'));
-    if (!d) return null;
-    storeModel(d); // a draft that still cannot be read is dropped below, not allowed to lock the owner out
-    return d;
+    return usable(JSON.parse(localStorage.getItem(key) ?? 'null'));
   } catch {
     try {
       localStorage.removeItem(key);
@@ -64,6 +69,11 @@ function writeLocal(key: string, d: StoreDraft | null) {
   } catch {
     /* private mode: the draft lives only on this page */
   }
+}
+/** On this phone at once, and on the account a moment after the last change (a saved or published store's draft is removed). */
+function keepDraft(owner: string, listing: string | null, d: StoreDraft | null) {
+  writeLocal(keyOf(owner, listing), d);
+  keepColdDraft(listing, d);
 }
 
 /** The same store typed the same way (a chamber's key only tracks it while editing). */
@@ -109,6 +119,8 @@ export function OwnerWizard({
   });
   const [draft, setDraft] = useState<StoreDraft>(init.draft);
   const [restored, setRestored] = useState(init.restored);
+  // Typed on another phone: the account's copy, when this phone has none (and nothing was typed here meanwhile).
+  const edited = useRef(false);
   const [done, setDone] = useState(() => ({ building: Boolean(listing?.building), chambers: rows.length > 0, published: Boolean(listing?.active) }));
   const firstOpen = (): Step => (!listing ? 1 : !listing.building ? 2 : !rows.length ? 3 : !payout ? 4 : 5);
   const [step, setStep] = useState<Step>(start ?? firstOpen());
@@ -117,6 +129,27 @@ export function OwnerWizard({
   const [busy, setBusy] = useState(false);
   const [checkWarnings, setCheckWarnings] = useState(false);
   const [selected, setSelected] = useState<string | null>(init.draft.chambers[0]?.key ?? null);
+  useEffect(() => {
+    if (prefill || readLocal(keyOf(account.id, listing?.id ?? null))) return;
+    let live = true;
+    void coldDraftOnAccount(listing?.id ?? null).then((raw) => {
+      if (!live || edited.current || raw === null) return;
+      let d: StoreDraft | null = null;
+      try {
+        d = usable(raw);
+      } catch {
+        d = null;
+      }
+      if (!d || sameDraft(d, init.saved)) return;
+      writeLocal(keyOf(account.id, listing?.id ?? null), d);
+      setDraft(d);
+      setSelected(d.chambers[0]?.key ?? null);
+      setRestored(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [account.id, listing?.id, prefill, init.saved]);
   const [payDraft, setPayDraft] = useState<PayoutDraft>(() => payoutDraftOf(payout, listing?.owner_name ?? account.name));
   const [payFrom, setPayFrom] = useState(payout);
   if (payout !== payFrom) {
@@ -133,7 +166,8 @@ export function OwnerWizard({
     (fn: (d: StoreDraft) => StoreDraft) =>
       setDraft((d) => {
         const next = fn(d);
-        writeLocal(keyOf(account.id, listingId), next);
+        edited.current = true;
+        keepDraft(account.id, listingId, next);
         return next;
       }),
     [account.id, listingId],
@@ -201,8 +235,8 @@ export function OwnerWizard({
         const { building, ...store } = model.store;
         const saved = await saveStore(store, listingId ?? undefined);
         if (!listingId) {
-          writeLocal(keyOf(account.id, null), null);
-          writeLocal(keyOf(account.id, saved.id), draft);
+          keepDraft(account.id, null, null);
+          keepDraft(account.id, saved.id, draft);
           setListingId(saved.id);
         }
         toast.success(listingId ? 'Saved' : 'Saved — now the building');
@@ -280,7 +314,7 @@ export function OwnerWizard({
     setBusy(true);
     try {
       await publishStore(listingId);
-      writeLocal(keyOf(account.id, listingId), null);
+      keepDraft(account.id, listingId, null);
       toast.success('Published — farmers can now see your cold store and book it');
       setDone((d) => ({ ...d, published: true }));
       await onChanged();
@@ -342,14 +376,15 @@ export function OwnerWizard({
 
         {restored && (
           <p role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-ivory p-3 text-sm text-slate-800 ring-1 ring-[#E8A317]/30">
-            We kept what you typed last time on this phone (not saved yet).
+            We kept what you typed last time (not saved yet).
             <Btn
               theme={theme}
               size="sm"
               variant="soft"
               onClick={() => {
                 setDraft(init.saved);
-                writeLocal(keyOf(account.id, listingId), null);
+                edited.current = true;
+                keepDraft(account.id, listingId, null);
                 setRestored(false);
                 setSelected(init.saved.chambers[0]?.key ?? null);
               }}

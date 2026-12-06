@@ -9,7 +9,10 @@
  * (fertiliser check, mandi rates, Price Comparison itself) are on the home
  * page, not in here.
  *
- * Stock and licence files are kept on this device (kr_dealer_*); registering
+ * The stock list is saved to the account (dealer_stock, with a copy on this
+ * phone — lib/db/saved) and licence files are sent to KashRoot
+ * (dealer_licences: "verified" only once a KashRoot admin checked the file —
+ * lib/db/dealer); registering
  * a batch writes it to the shared registry farmers check (fertilizer_batches),
  * with the dealer's name and district. Dealers can ask KashRoot to verify
  * them (Compliance tab); payout details live in payout_accounts. The manifest
@@ -21,6 +24,7 @@ import {
   Banknote,
   CheckCircle2,
   ClipboardCheck,
+  Clock,
   FileUp,
   FlaskConical,
   Minus,
@@ -41,26 +45,18 @@ import { myRoleRequest, requestStaffRole } from '@/lib/db/advisory';
 import type { ListingInput } from '@/lib/db/market';
 import { dbMessage, loadAccount, type Account } from '@/lib/db/client';
 import { myPayout, type PayoutAccount } from '@/lib/db/rentals';
-import { localId, usePersistentState } from '@/lib/portal-store';
+import { SyncNote } from '@/components/portal/SyncNote';
+import { DEALER_STOCK, LICENCE_KINDS, myLicences, removeLicence, sendLicence, type LicenceFile, type LicenceKind, type StockRow, type StockType } from '@/lib/db/dealer';
+import { useSynced } from '@/lib/db/saved';
+import { localId } from '@/lib/portal-store';
 import { supabase, supabaseConfigured } from '@/lib/supabase';
 
 const theme = PORTAL_THEMES.dealer;
 
-interface Batch {
-  id: string;
-  name: string;
-  batch: string;
-  expiry: string;
-  stock: number;
-  /** Optional; defaults to "Not specified" in the registry. */
-  manufacturer?: string;
-  type?: ProductType;
-  /** CIB&RC registration (pesticides) or FCO / licence number. */
-  registration?: string;
-  registered: boolean;
-}
+/** A batch: manufacturer is optional ("Not specified" in the registry); registration is the CIB&RC (pesticides) or FCO / licence number. */
+type Batch = StockRow;
 
-type ProductType = 'fertilizer' | 'pesticide' | 'seed' | 'other';
+type ProductType = StockType;
 const TYPES: { id: ProductType; label: string }[] = [
   { id: 'fertilizer', label: 'Fertiliser' },
   { id: 'pesticide', label: 'Pesticide / fungicide' },
@@ -68,21 +64,7 @@ const TYPES: { id: ProductType; label: string }[] = [
   { id: 'other', label: 'Other' },
 ];
 
-interface Licence {
-  id: string;
-  name: string;
-  file?: string;
-  verified: boolean;
-}
-
 const NO_BATCHES: Batch[] = [];
-
-const LICENCES: Licence[] = [
-  { id: 'L-1', name: 'Insecticide selling licence', verified: false },
-  { id: 'L-2', name: 'Fertiliser dealer registration', verified: false },
-  { id: 'L-3', name: 'Seed dealer licence', verified: false },
-  { id: 'L-4', name: 'GST registration certificate', verified: false },
-];
 
 const daysUntil = (date: string) => Math.ceil((Date.parse(date) - Date.now()) / 86_400_000);
 
@@ -102,15 +84,25 @@ const EMPTY_BATCH = { name: '', batch: '', expiry: '', stock: '', manufacturer: 
 
 export default function DealerDashboardPage() {
   const [tab, setTab] = useState('inventory');
-  const [batches, setBatches] = usePersistentState<Batch[]>('kr_dealer_batches_v2', NO_BATCHES);
-  const [licences, setLicences] = usePersistentState<Licence[]>('kr_dealer_licences_v2', LICENCES);
+  const [batches, setBatches, stockSaved] = useSynced<Batch[]>('kr_dealer_batches_v2', NO_BATCHES, DEALER_STOCK);
+  // Licence files sent to KashRoot (null while loading).
+  const [licences, setLicences] = useState<LicenceFile[] | null>(null);
+  const [licenceError, setLicenceError] = useState<string | null>(null);
+  const [sending, setSending] = useState<LicenceKind | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [payout, setPayout] = useState<PayoutAccount | null | undefined>(undefined);
   useEffect(() => {
     void loadAccount().then((a) => {
       setAccount(a);
       if (a) void myPayout(a.id).then(setPayout).catch(() => setPayout(null));
+      if (a) void myLicences(a.id).then(setLicences).catch((e: Error) => setLicenceError(e.message));
     });
+    // The old checklist kept only file names on this phone (no file was ever sent): it is not shown again.
+    try {
+      localStorage.removeItem('kr_dealer_licences_v2');
+    } catch {
+      /* private mode */
+    }
   }, []);
   const [addOpen, setAddOpen] = useState(false);
   // "Sell on Price Comparison" from a batch: opens the product form in the Sell products tab, filled in.
@@ -122,11 +114,12 @@ export default function DealerDashboardPage() {
   const [draft, setDraft] = useState(EMPTY_BATCH);
   const manifestInput = useRef<HTMLInputElement>(null);
   const licenceInput = useRef<HTMLInputElement>(null);
-  const [licenceTarget, setLicenceTarget] = useState<string | null>(null);
+  const [licenceTarget, setLicenceTarget] = useState<LicenceKind | null>(null);
 
   const unregistered = batches.filter((b) => !b.registered);
   const expiring = batches.filter((b) => daysUntil(b.expiry) <= 60);
-  const compliant = licences.filter((l) => l.verified).length;
+  const fileOf = (kind: LicenceKind) => licences?.find((l) => l.kind === kind);
+  const compliant = (licences ?? []).filter((l) => l.state === 'verified').length;
 
   const addBatch = () => {
     const stock = Number(draft.stock);
@@ -200,11 +193,35 @@ export default function DealerDashboardPage() {
     if (await pushToRegistry(parsed)) toast.success('Imported batches registered');
   };
 
-  const attachLicence = (file: File) => {
-    if (!licenceTarget) return;
-    setLicences((all) => all.map((l) => (l.id === licenceTarget ? { ...l, file: file.name, verified: true } : l)));
-    toast.success(`${file.name} attached`);
+  /** Sends the file to KashRoot; it shows "checked" only after a KashRoot admin looked at it. */
+  const attachLicence = async (file: File) => {
+    const kind = licenceTarget;
     setLicenceTarget(null);
+    if (!kind || !account) return;
+    setSending(kind);
+    try {
+      await sendLicence(kind, file);
+      setLicences(await myLicences(account.id));
+      setLicenceError(null);
+      toast.success(`${file.name} sent to KashRoot. It shows as checked once KashRoot has looked at it.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not send the licence file.');
+    } finally {
+      setSending(null);
+    }
+  };
+  const dropLicence = async (kind: LicenceKind) => {
+    if (!account) return;
+    setSending(kind);
+    try {
+      await removeLicence(kind);
+      setLicences(await myLicences(account.id));
+      toast.success('Licence file removed');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not remove the licence file.');
+    } finally {
+      setSending(null);
+    }
   };
 
   return (
@@ -216,7 +233,7 @@ export default function DealerDashboardPage() {
       kpis={[
         { label: 'Batches in stock', value: String(batches.length), trend: `${batches.reduce((s, b) => s + b.stock, 0)} units` },
         { label: 'Unregistered', value: String(unregistered.length), trend: unregistered.length ? 'Farmers cannot verify these' : 'All verifiable' },
-        { label: 'Compliance', value: `${compliant}/${licences.length}`, trend: 'Licences on file' },
+        { label: 'Compliance', value: `${compliant}/${LICENCE_KINDS.length}`, trend: 'Licences checked by KashRoot' },
         { label: 'Expiring ≤ 60 days', value: String(expiring.length), trend: 'Sell or return first' },
       ]}
       tabs={[
@@ -249,23 +266,24 @@ export default function DealerDashboardPage() {
       <input
         ref={licenceInput}
         type="file"
-        accept=".pdf,image/*"
+        accept="application/pdf,image/jpeg,image/png,image/webp"
         className="hidden"
         aria-label="Licence document"
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) attachLicence(file);
+          if (file) void attachLicence(file);
           e.target.value = '';
         }}
       />
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <Tile theme={theme} icon={Store} label="Sell products" hint="In Kissan Tools and on Price Comparison" onClick={() => setTab('market')} />
-        <Tile theme={theme} icon={ClipboardCheck} label="Compliance checklist" hint={`${compliant} of ${licences.length} done`} onClick={() => setTab('compliance')} />
+        <Tile theme={theme} icon={ClipboardCheck} label="Compliance checklist" hint={`${compliant} of ${LICENCE_KINDS.length} checked by KashRoot`} onClick={() => setTab('compliance')} />
       </div>
 
       {tab === 'inventory' && (
         <div className="space-y-6">
+          <SyncNote state={stockSaved} />
           {/* The 2D stock & label compliance board (FCO / CIB&RC), live from the batch list. */}
           <InputCompliancePanel batches={batches} />
           {unregistered.length > 0 && (
@@ -354,29 +372,53 @@ export default function DealerDashboardPage() {
 
       {tab === 'compliance' && (
         <Panel theme={theme} title="Licences & registrations" icon={ClipboardCheck}>
-          <ul className="divide-y divide-slate-900/5">
-            {licences.map((l) => (
-              <li key={l.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  {l.verified ? <CheckCircle2 className="mt-0.5 h-5 w-5 text-forest" aria-hidden /> : <AlertTriangle className="mt-0.5 h-5 w-5 text-amber-500" aria-hidden />}
-                  <div>
-                    <p className="font-semibold text-slate-900">{l.name}</p>
-                    <p className="text-sm text-slate-500">{l.file ? `On file: ${l.file}` : 'Not uploaded'}</p>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Btn theme={theme} size="sm" variant={l.verified ? 'ghost' : 'solid'} icon={FileUp} onClick={() => { setLicenceTarget(l.id); licenceInput.current?.click(); }}>
-                    {l.file ? 'Replace' : 'Upload'}
-                  </Btn>
-                  {l.file && (
-                    <Btn theme={theme} size="sm" variant="danger" onClick={() => setLicences((all) => all.map((x) => (x.id === l.id ? { ...x, file: undefined, verified: false } : x)))}>
-                      Remove
-                    </Btn>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <p className="text-sm text-slate-600">Send a PDF or a photo of each (up to 2 MB). KashRoot checks it, then it shows as checked here.</p>
+          {licenceError && <p role="alert" className="mt-2 text-sm text-rose-800">{licenceError}</p>}
+          {licences === null && !licenceError ? (
+            <Skeleton label="Loading your licence files…" rows={2} />
+          ) : (
+            <ul className="mt-2 divide-y divide-slate-900/5">
+              {LICENCE_KINDS.map(({ kind, name }) => {
+                const f = fileOf(kind);
+                const busy = sending === kind;
+                return (
+                  <li key={kind} data-licence={kind} data-state={f?.state ?? 'none'} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-start gap-3">
+                      {f?.state === 'verified' ? (
+                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-forest" aria-hidden />
+                      ) : f?.state === 'sent' ? (
+                        <Clock className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" aria-hidden />
+                      ) : (
+                        <AlertTriangle className={`mt-0.5 h-5 w-5 shrink-0 ${f?.state === 'rejected' ? 'text-rose-600' : 'text-amber-500'}`} aria-hidden />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900">{name}</p>
+                        <p className="break-words text-sm text-slate-600">
+                          {!f
+                            ? 'Not sent yet'
+                            : f.state === 'verified'
+                              ? `${f.file_name} · checked by KashRoot`
+                              : f.state === 'rejected'
+                                ? `${f.file_name} · not accepted${f.note ? `: ${f.note}` : ''}. Send a new file.`
+                                : `${f.file_name} · sent, waiting for KashRoot to check it`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Btn theme={theme} size="sm" variant={f?.state === 'verified' ? 'ghost' : 'solid'} icon={FileUp} disabled={busy || !account} onClick={() => { setLicenceTarget(kind); licenceInput.current?.click(); }}>
+                        {busy ? 'Sending…' : f ? 'Replace' : 'Upload'}
+                      </Btn>
+                      {f && (
+                        <Btn theme={theme} size="sm" variant="danger" disabled={busy} onClick={() => void dropLicence(kind)}>
+                          Remove
+                        </Btn>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Panel>
       )}
 

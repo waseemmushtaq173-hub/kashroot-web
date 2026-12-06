@@ -25,6 +25,7 @@
  * database still checks every request (RLS).
  */
 import { isPortalId, type PortalId } from '@/lib/auth/roles';
+import { deviceName } from '@/lib/deviceName';
 import { supabase } from '@/lib/supabase';
 
 /** A portal sign-in lasts this long after its last use on this device. */
@@ -101,12 +102,26 @@ export function portalOpen(userId: string, portal: PortalId): boolean {
   return isOpen(readAll()[userId]?.[portal]);
 }
 
-/** Signed in (or "Continue as …"): the portal is open from now. Only this person's sign-ins are kept on the device. */
+/**
+ * Signed in (or "Continue as …"): the portal is open from now. Only this person's sign-ins are kept on the device; the
+ * sign-in itself is also recorded on the server (signin_log: who, which portal, when, on what device) — never waited for,
+ * and a sign-in never fails because of it.
+ */
 export function markPortalSignedIn(userId: string, portal: PortalId) {
   markSince();
   const all = readAll();
   writeAll({ [userId]: { ...(all[userId] ?? {}), [portal]: Date.now() } });
   markDeviceUsed(true);
+  noteSignIn(portal);
+}
+
+function noteSignIn(portal: PortalId) {
+  try {
+    const device = typeof navigator === 'undefined' ? null : deviceName(navigator.userAgent, null);
+    void Promise.resolve(supabase.rpc('kr_note_signin', { p_portal: portal, p_device: device })).catch(() => undefined);
+  } catch {
+    /* never block a sign-in */
+  }
 }
 
 /**

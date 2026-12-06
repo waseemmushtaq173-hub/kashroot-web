@@ -6,6 +6,9 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-0000000000b2', 'buyer@test.in'),
   ('00000000-0000-0000-0000-0000000000c3', 'other@test.in')
 on conflict do nothing;
+-- Each new account gets its own profiles row (kr_profile_sync), which is theirs to see: the outsider's is removed, so every
+-- row left in every table belongs to someone else.
+delete from public.profiles where id = '00000000-0000-0000-0000-0000000000c3';
 
 create temp table seeded (tbl text, ok boolean, why text);
 create temp table idor (tbl text, who text, rows_seen int, rows_changed int, rows_removed int, note text);
