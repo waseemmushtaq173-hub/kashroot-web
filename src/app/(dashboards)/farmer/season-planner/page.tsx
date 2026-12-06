@@ -2,8 +2,9 @@
 
 /**
  * Season Planner — a month-by-month orchard calendar with tickable tasks, and
- * an ROI calculator for the season. Ticks and calculator inputs live in the
- * browser (kr_season_*).
+ * an ROI calculator for the season. Ticks and calculator inputs are saved to
+ * the account (saved_state: season_ticks, season_roi), with a copy on the
+ * phone (kr_season_*) — lib/db/saved.
  */
 import { useState } from 'react';
 import { Calculator, CalendarDays, CheckCircle2, RotateCcw, Scissors, Sprout } from 'lucide-react';
@@ -11,7 +12,8 @@ import { toast } from '@/lib/client/toast';
 
 import { PortalShell } from '@/components/layout/PortalShell';
 import { Badge, Btn, Field, INPUT, PORTAL_THEMES, Panel, inr } from '@/components/portal/kit';
-import { usePersistentState } from '@/lib/portal-store';
+import { SyncNote } from '@/components/portal/SyncNote';
+import { savedState, useSynced } from '@/lib/db/saved';
 
 const theme = PORTAL_THEMES.farmer;
 
@@ -73,14 +75,16 @@ interface RoiInputs {
   packaging: number;
   transport: number;
 }
+const TICKS_REMOTE = savedState<string[]>('season_ticks');
+const ROI_REMOTE = savedState<RoiInputs>('season_roi');
 const SEED_ROI: RoiInputs = { crop: 'Apple', area: 2, treesPerAcre: 400, yieldPerTree: 3, pricePerBox: 1100, inputs: 180000, labour: 260000, packaging: 160, transport: 220 };
 
 export default function SeasonPlannerPage() {
   const [tab, setTab] = useState('calendar');
   const [crop, setCrop] = useState<Crop>('Apple');
   const [month, setMonth] = useState(() => new Date().getMonth());
-  const [ticks, setTicks] = usePersistentState<string[]>('kr_season_ticks', NO_TICKS);
-  const [roi, setRoi] = usePersistentState<RoiInputs>('kr_season_roi', SEED_ROI);
+  const [ticks, setTicks, ticksSaved] = useSynced<string[]>('kr_season_ticks', NO_TICKS, TICKS_REMOTE);
+  const [roi, setRoi, roiSaved] = useSynced<RoiInputs>('kr_season_roi', SEED_ROI, ROI_REMOTE);
 
   const tasks = CALENDAR[crop][month] ?? [];
   const key = (task: string) => `${crop}|${month}|${task}`;
@@ -120,6 +124,7 @@ export default function SeasonPlannerPage() {
     >
       {tab === 'calendar' && (
         <div className="space-y-6">
+          <SyncNote state={ticksSaved} />
           <div className="flex flex-wrap gap-2" role="group" aria-label="Crop">
             {(Object.keys(CALENDAR) as Crop[]).map((c) => (
               <Btn key={c} theme={theme} size="sm" variant={crop === c ? 'solid' : 'soft'} aria-pressed={crop === c} onClick={() => setCrop(c)}>
@@ -183,6 +188,7 @@ export default function SeasonPlannerPage() {
 
       {tab === 'roi' && (
         <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+          <SyncNote state={roiSaved} className="lg:col-span-2" />
           <Panel theme={theme} title="Your season" icon={Calculator} action={<Btn theme={theme} size="sm" variant="ghost" icon={RotateCcw} onClick={() => setRoi(SEED_ROI)}>Reset</Btn>}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Crop">

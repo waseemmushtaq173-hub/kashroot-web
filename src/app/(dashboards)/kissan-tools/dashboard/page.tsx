@@ -10,7 +10,8 @@
  * or bank and enters the reference → the seller confirms the money and ships
  * → the buyer follows the vehicle on the map (distance and about when it
  * arrives) → "I received it". KashRoot never holds the money. The cart is
- * kept on this phone; the orders are in the database (src/lib/db/shop.ts).
+ * saved to the account (saved_state: shop_cart, with a copy on this phone —
+ * lib/db/saved); the orders are in the database (src/lib/db/shop.ts).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Minus, Package, Plus, RefreshCw, Search, ShoppingCart, Store, Trash2 } from 'lucide-react';
@@ -28,9 +29,11 @@ import { CART_KEY, EMPTY_CART, WHOLE, forgetSampleShop, qtyProblem, type CartLin
 import { inr, loadAccount, type Account } from '@/lib/db/client';
 import { SUBCATEGORIES, type MarketOrder } from '@/lib/db/market';
 import { groupBaskets, sellerOfOrder, sellersOf, shopOrders, type ShopSeller } from '@/lib/db/shop';
-import { usePersistentState } from '@/lib/portal-store';
+import { SyncNote } from '@/components/portal/SyncNote';
+import { savedState, useSynced } from '@/lib/db/saved';
 
 const theme = PORTAL_THEMES.kissan;
+const CART_REMOTE = savedState<CartLine[]>('shop_cart');
 type Tab = 'shop' | 'cart' | 'orders';
 const ALL = '';
 const ACTIVE = ['placed', 'accepted', 'shipped'];
@@ -39,7 +42,7 @@ export default function KissanToolsDashboardPage() {
   const [tab, setTab] = useState<Tab>('shop');
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const { listings, verified, error, refresh } = useLiveListings('supplies');
-  const [cart, setCart] = usePersistentState<CartLine[]>(CART_KEY, EMPTY_CART);
+  const [cart, setCart, cartSaved] = useSynced<CartLine[]>(CART_KEY, EMPTY_CART, CART_REMOTE);
   const [orders, setOrders] = useState<MarketOrder[] | null>(null);
   const [ordersError, setOrdersError] = useState<string | null>(null);
   const [sellers, setSellers] = useState<Map<string, ShopSeller>>(() => new Map());
@@ -217,6 +220,7 @@ export default function KissanToolsDashboardPage() {
 
       {tab === 'cart' && (
         <Panel theme={theme} title="Your cart" icon={ShoppingCart}>
+          <SyncNote state={cartSaved} className="mb-3" />
           {cartGroups.length === 0 && gone.length === 0 ? (
             <EmptyState theme={theme} icon={ShoppingCart} title="Your cart is empty" text="Open the Shop, find what you need and press “Add to cart”." action={<Btn theme={theme} className="min-h-11" onClick={() => setTab('shop')}>Go to the shop</Btn>} />
           ) : (

@@ -3,8 +3,10 @@
 /**
  * "My details" — each portal's own window for the person's details (farm,
  * shop, vehicles, licence…; see myDetailsConfig). Saved on the account
- * (Supabase user metadata) so it follows the person to any device, with a
- * copy in this browser for instant loading. Render it only while open
+ * (Supabase user metadata, copied to the profiles table —
+ * 20261203000000_saved_on_server.sql) so it follows the person to any device,
+ * with a copy in this browser for instant loading. A save that did not reach
+ * the account says so; it is never reported as saved. Render it only while open
  * (it reads its starting values when it mounts).
  */
 import { useEffect, useId, useState } from 'react';
@@ -79,10 +81,8 @@ export function MyDetailsPanel({ portal, open, onClose, onSaved }: { portal: Por
       onSaved?.();
       onClose();
     } catch {
-      // Kept in this browser; the account copy is retried on the next save.
-      toast.success('Saved on this device');
-      onSaved?.();
-      onClose();
+      // Not on the account: say so and keep the window open (this phone's copy is kept, so nothing typed is lost).
+      setError('Not saved to your account: check the internet connection and press “Save my details” again.');
     } finally {
       setSaving(false);
     }

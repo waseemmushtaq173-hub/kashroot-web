@@ -47,6 +47,7 @@ import { RegistryPanel } from '@/components/admin/RegistryPanel';
 import { ReportedOrders, loadReportedOrders } from '@/components/admin/ReportedOrders';
 import { SecurityPanel } from '@/components/admin/SecurityPanel';
 import { SetupCheckPanel } from '@/components/admin/SetupCheckPanel';
+import { DealerLicencesPanel } from '@/components/admin/DealerLicencesPanel';
 import { BusinessesPanel, GateSettingsPanel, SuperAdminPanel, TeamPanel } from '@/components/admin/SuperAdminPanel';
 import { PortalShell } from '@/components/layout/PortalShell';
 import { authFetch } from '@/lib/auth-fetch';
@@ -241,7 +242,12 @@ function Console({ sections }: { sections: string[] }) {
       {tab === 'super' && superAdmin && <SuperAdminPanel />}
       {tab === 'gpsfleet' && superAdmin && <GpsFleetPanel />}
       {tab === 'orders' && can('orders') && <AdminOrdersPanel canRelease={superAdmin} />}
-      {tab === 'approvals' && can('approvals') && <ApprovalsPanel />}
+      {tab === 'approvals' && can('approvals') && (
+        <div className="grid gap-6">
+          <ApprovalsPanel />
+          <DealerLicencesPanel />
+        </div>
+      )}
       {tab === 'accounts' && can('accounts') && <AccountsPanel onRefreshed={load} />}
       {tab === 'problems' && can('problems') && <ReportedOrders />}
       {tab === 'help' && can('help') && <HelpDeskPanel />}
