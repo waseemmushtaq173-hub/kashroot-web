@@ -23,6 +23,7 @@ insert into f select n, 'data:application/rtf;base64,' || replace(encode(convert
   ('pib escaped', '{\rtf1\ansi {\*\picprop{\sp{\sn \''70ibName}{\sv x}}}}'),
   ('pib split', '{\rtf1\ansi {\sp{\sn {\*\x}pibName}{\sv x}}}'),
   ('pib empty group', '{\rtf1\ansi {\sp{\SN pib{}Name}{\sv x}}}'),
+  ('font file', '{\rtf1 {\fonttbl{\f0 X{\*\fontemb{\*\fontfile \\\\attacker\\x.ttf}}}}}'),
   ('lookalikes', '{\rtf1 {\stylesheet{\s1\snext0 Normal;}}\sprsspbf Text\par}'),
   ('words', '{\rtf1\ansi The field was tested, objects noted, template DDE.\par}'),
   ('fake', 'MZ this is a program, not a document')
@@ -46,6 +47,7 @@ insert into t select 'a linked shape picture is refused', not public.kr_doc_file
 insert into t select 'a picture property with an escaped name is refused', not public.kr_doc_file_ok((select data from f where name = 'pib escaped'));
 insert into t select 'a picture property with a split name is refused', not public.kr_doc_file_ok((select data from f where name = 'pib split'));
 insert into t select 'a picture property broken by an empty group is refused', not public.kr_doc_file_ok((select data from f where name = 'pib empty group'));
+insert into t select 'an embedded font file is refused', not public.kr_doc_file_ok((select data from f where name = 'font file'));
 insert into t select 'control words that only start like sn and sp are fine', public.kr_doc_file_ok((select data from f where name = 'lookalikes'));
 insert into t select 'a field split by a line break is refused', not public.kr_doc_file_ok('data:application/rtf;base64,' || replace(encode(convert_to(E'{\\rtf1 {\\fi\r\neld{\\*\\fldinst X}}}', 'UTF8'), 'base64'), E'\n', ''));
 insert into t select 'a file with a zero byte is refused', not public.kr_doc_file_ok('data:application/rtf;base64,' || encode(decode('7b5c727466310020', 'hex'), 'base64'));

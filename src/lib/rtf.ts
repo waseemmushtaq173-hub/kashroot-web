@@ -41,7 +41,7 @@ export function safeFileName(name: string | null | undefined, dataUrl: string, f
  * words (DDEAUTO, INCLUDEPICTURE…), which could be written in another case, split across groups or escaped. So is every
  * shape or picture property (\\shp…, \\sp, \\sn, \\sv, \\picprop): one such as pibName can link a picture from elsewhere.
  */
-const UNSAFE = [/\\(field|fldinst|fldrslt|obj[a-z]*|template|datastore|mailmerge|shp[a-z]*|sp|sn|sv|picprop)(?![a-z])/];
+const UNSAFE = [/\\(field|fldinst|fldrslt|obj[a-z]*|template|datastore|mailmerge|fontemb|fontfile|shp[a-z]*|sp|sn|sv|picprop)(?![a-z])/];
 
 /** Why this text cannot be uploaded as RTF, in words; null when it can. Matches the database's kr_doc_file_ok. */
 export function rtfProblem(text: string): string | null {

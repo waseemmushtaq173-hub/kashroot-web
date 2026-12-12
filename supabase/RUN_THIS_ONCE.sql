@@ -10147,7 +10147,7 @@ notify pgrst, 'reload schema';
 -- nothing a word processor would fetch or run on its own. Rather than look for particular dangerous words (which can be
 -- written in another case, split or escaped), every field is refused: \field, \fldinst and \fldrslt cover DDE, DDEAUTO,
 -- INCLUDEPICTURE, INCLUDETEXT, LINK and the rest. So are embedded objects (\obj...), a remote template (\template), a
--- data store (\*\datastore), a mail-merge data source (\mailmerge) and every shape or picture property (\shp..., \sp,
+-- data store (\*\datastore), a mail-merge data source (\mailmerge), an embedded or linked font (\fontemb, \fontfile) and every shape or picture property (\shp..., \sp,
 -- \sn, \sv, \picprop), since a property such as pibName can link a picture from another computer and its name can be
 -- escaped or split. Control words are matched in any case, after the line breaks a reader skips are taken out. The same
 -- check runs in the browser.
@@ -10172,7 +10172,7 @@ begin
   -- Lower case, without the carriage returns and line feeds an RTF reader skips (so \fi<newline>eld is still \field).
   t := lower(translate(convert_from(raw, 'LATIN1'), E'\r\n', ''));
   if left(ltrim(t, E' \t'), 5) <> '{\rtf' then return false; end if;
-  if t ~ '\\(field|fldinst|fldrslt|obj[a-z]*|template|datastore|mailmerge|shp[a-z]*|sp|sn|sv|picprop)([^a-z]|$)' then return false; end if;
+  if t ~ '\\(field|fldinst|fldrslt|obj[a-z]*|template|datastore|mailmerge|fontemb|fontfile|shp[a-z]*|sp|sn|sv|picprop)([^a-z]|$)' then return false; end if;
   return true;
 end $$;
 

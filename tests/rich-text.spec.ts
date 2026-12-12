@@ -61,6 +61,7 @@ test('an .rtf upload is checked before it is sent, the same way the database che
     '{\\rtf1 {\\*\\mailmerge {\\*\\mmconnectstr x}}}', '{\\rtf1 {\\shp{\\*\\shpinst{\\sp{\\sn pibName}{\\sv \\\\\\\\attacker\\\\x}}}}}',
     // a picture property name escaped or split (the shape words are refused, not the property name)
     "{\\rtf1 {\\*\\picprop{\\sp{\\sn \\'70ibName}{\\sv x}}}}", '{\\rtf1 {\\sp{\\sn {\\*\\x}pibName}{\\sv x}}}', '{\\rtf1 {\\sp{\\SN pib{}Name}{\\sv x}}}',
+    '{\\rtf1 {\\fonttbl{\\f0 X{\\*\\fontemb{\\*\\fontfile \\\\\\\\attacker\\\\x.ttf}}}}}',
   ]) {
     expect(rtfProblem(bad), bad).toMatch(/a field, a link or an embedded object/);
   }
