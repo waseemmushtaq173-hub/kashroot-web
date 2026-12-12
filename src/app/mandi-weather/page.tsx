@@ -471,9 +471,12 @@ export default function MandiWeatherPage() {
         },
         stats || !posted
           ? {
-              label: `${applied.commodity || 'Select a commodity'}`,
-              value: '—',
-              trend: stats ? `per ${unitLabel}` : mandiQ.isError ? 'Unavailable' : mandiQ.isLoading ? 'Loading…' : 'Select a commodity',
+              // The average of today's government prices (Rs/quintal) in the chosen unit; the card showed only a dash before.
+              label: stats ? `${applied.commodity} — average modal` : `${applied.commodity || 'Select a commodity'}`,
+              value: stats ? inr.format(stats.avg * factor) : '—',
+              trend: stats
+                ? `per ${unitLabel} · ${stats.count} mandi report${stats.count === 1 ? '' : 's'}`
+                : mandiQ.isError ? 'Unavailable' : mandiQ.isLoading ? 'Loading…' : 'Select a commodity',
             }
           : {
               label: `${applied.commodity} — average modal`,

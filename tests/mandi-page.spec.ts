@@ -62,3 +62,11 @@ test('the crop box offers the usual crops even when the feed lists few', async (
   for (const crop of ['Apple', 'Potato', 'Onion', 'Tomato']) expect(options).toContain(crop);
   expect(new Set(options).size).toBe(options.length);
 });
+
+test('the crop card at the top shows the average price, not a dash, once prices are in', async ({ page }) => {
+  // Two Shopian reports of 6800 and 7200 Rs/quintal: 7000 on average, 1190 per 17 kg box.
+  await open(page, '/mandi-weather?crop=Apple', { records: [row({ commodity: 'Apple', market: 'Shopian', modalPrice: 6800 }), row({ commodity: 'Apple', market: 'Sopore', modalPrice: 7200 })], total: 2, agmarknet: 'ok' });
+  await expect(page.getByText('Apple — average modal')).toBeVisible();
+  await expect(page.getByText('per box (17 kg) · 2 mandi reports')).toBeVisible();
+  await expect(page.getByText('₹1,190').first()).toBeVisible();
+});
