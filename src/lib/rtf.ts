@@ -16,6 +16,26 @@ export function isRtfFile(file: { name?: string; type: string }): boolean {
   return file.type === 'application/rtf' || file.type === 'text/rtf' || /\.rtf$/i.test(file.name ?? '');
 }
 
+/** The file extension for each kind of document KashRoot keeps, by its data: address type. */
+const EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', [RTF_MIME]: 'rtf' };
+
+/**
+ * A safe name to save a kept file under: the uploader's name without its extension or any path, ending in the extension
+ * of what the file really is. So a lab cannot hand a farmer "report.hta" or "report.bat" (an .rtf may hold any text).
+ * The database stores names the same way (kr_doc_file_name); this also covers names kept before it did.
+ */
+export function safeFileName(name: string | null | undefined, dataUrl: string, fallback = 'document'): string {
+  const type = /^data:([^;,]+)/.exec(dataUrl)?.[1]?.toLowerCase() ?? '';
+  const ext = EXT[type] ?? 'bin';
+  const base = (name ?? '')
+    .replace(/^.*[\\/]/, '')
+    .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '')
+    .replace(/\.[^.]*$/, '')
+    .replace(/^[\s.]+|[\s.]+$/g, '')
+    .slice(0, 90);
+  return `${base || fallback}.${ext}`;
+}
+
 /**
  * Control words that make a word processor fetch or run something. Every field is refused rather than particular field
  * words (DDEAUTO, INCLUDEPICTURE…), which could be written in another case, split across groups or escaped.

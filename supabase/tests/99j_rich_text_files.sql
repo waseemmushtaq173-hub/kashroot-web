@@ -41,6 +41,11 @@ insert into t select 'a mail merge data source is refused', not public.kr_doc_fi
 insert into t select 'a linked shape picture is refused', not public.kr_doc_file_ok((select data from f where name = 'linked picture'));
 insert into t select 'a field split by a line break is refused', not public.kr_doc_file_ok('data:application/rtf;base64,' || replace(encode(convert_to(E'{\\rtf1 {\\fi\r\neld{\\*\\fldinst X}}}', 'UTF8'), 'base64'), E'\n', ''));
 insert into t select 'a file with a zero byte is refused', not public.kr_doc_file_ok('data:application/rtf;base64,' || encode(decode('7b5c727466310020', 'hex'), 'base64'));
+insert into t select 'a kept .rtf named .hta is stored as .rtf', public.kr_doc_file_name('soil_report.hta', (select data from f where name = 'safe'), 'lab-report') = 'soil_report.rtf';
+insert into t select 'a kept PDF named .bat is stored as .pdf', public.kr_doc_file_name('run.bat', 'data:application/pdf;base64,JVBE', 'x') = 'run.pdf';
+insert into t select 'a path and odd characters are taken out of a kept name', public.kr_doc_file_name('C:\Users\x\..\evil".cmd', 'data:image/png;base64,iVBO', 'x') = 'evil.png';
+insert into t select 'a kept file with no name gets the fallback', public.kr_doc_file_name(null, 'data:image/webp;base64,UklG', 'licence') = 'licence.webp';
+insert into t select 'no file, no name', public.kr_doc_file_name('x.pdf', null, 'x') is null;
 insert into t select 'ordinary words like field, object and DDE are fine', public.kr_doc_file_ok((select data from f where name = 'words'));
 insert into t select 'a file that only claims to be .rtf is refused', not public.kr_doc_file_ok((select data from f where name = 'fake'));
 insert into t select 'broken base64 is refused', not public.kr_doc_file_ok((select data from f where name = 'broken'));
@@ -54,6 +59,8 @@ on conflict do nothing;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d7', true);
 select public.kr_dealer_licence_send('gst', 'gst.rtf', (select data from f where name = 'safe'));
+select public.kr_dealer_licence_send('fertiliser', 'licence.hta', (select data from f where name = 'safe'));
+insert into t select 'a dealer''s .rtf sent as .hta is kept as .rtf', (select file_name = 'licence.rtf' from public.dealer_licences where dealer_id = '00000000-0000-0000-0000-0000000000d7' and kind = 'fertiliser');
 insert into t select 'a dealer can send a safe .rtf licence, which waits for a check',
   (select state = 'sent' and file_name = 'gst.rtf' from public.dealer_licences where dealer_id = '00000000-0000-0000-0000-0000000000d7' and kind = 'gst');
 do $$ begin

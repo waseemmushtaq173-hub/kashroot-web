@@ -5,7 +5,7 @@
 -- INCLUDEPICTURE, INCLUDETEXT, LINK and the rest. So are embedded objects (\obj...), a remote template (\template), a
 -- data store (\*\datastore), a mail-merge data source (\mailmerge) and a linked shape picture (pibName). Control words
 -- are matched in any case, after the line breaks a reader skips are taken out. The same check runs in the browser.
--- Safe to run again.
+-- A kept file's name always ends in the extension of what it really is (kr_doc_file_name). Safe to run again.
 
 -- Is this data: address a file KashRoot keeps (PDF, JPEG, PNG, WebP or safe RTF, up to about 2 MB)? Null is allowed.
 create or replace function public.kr_doc_file_ok(p text) returns boolean
@@ -30,6 +30,21 @@ begin
   if t ~ '\\sn[ \t]*pibname' then return false; end if;
   return true;
 end $$;
+
+-- The name a kept file is stored under: the uploader's name without any path or extension, ending in the extension of
+-- what the file really is (.pdf, .jpg, .png, .webp or .rtf). An .rtf may hold any text, so a lab must not be able to
+-- hand a farmer "report.hta" or "report.bat" to save. Null when there is no file.
+create or replace function public.kr_doc_file_name(p_name text, p_data text, p_fallback text) returns text
+language sql immutable set search_path = public as $$
+  select case when p_data is null then null else
+    coalesce(nullif(
+      left(btrim(regexp_replace(regexp_replace(regexp_replace(coalesce(p_name, ''), '^.*[\\/]', ''), '[[:cntrl:]<>:"|?*]', '', 'g'), '\.[^.]*$', ''), E' .\t'), 90),
+    ''), p_fallback)
+    || '.' || case substring(p_data from '^data:([^;,]+)')
+                when 'application/pdf' then 'pdf' when 'image/jpeg' then 'jpg' when 'image/png' then 'png'
+                when 'image/webp' then 'webp' when 'application/rtf' then 'rtf' else 'bin' end
+  end
+$$;
 
 alter table public.lab_reports drop constraint if exists lab_reports_file_data_check;
 alter table public.lab_reports add constraint lab_reports_file_data_check check (public.kr_doc_file_ok(file_data));
@@ -62,7 +77,7 @@ begin
   end if;
   insert into public.lab_reports (booking_id, org_id, farmer_id, report_no, tested_on, results, remarks, file_name, file_data, uploaded_by)
   values (b.id, b.org_id, b.farmer_id, left(nullif(btrim(coalesce(p_report_no, '')), ''), 40), p_tested_on, clean, left(nullif(btrim(coalesce(p_remarks, '')), ''), 2000),
-          case when file is null then null else left(nullif(btrim(coalesce(p_file_name, '')), ''), 100) end, file, auth.uid())
+          public.kr_doc_file_name(p_file_name, file, 'lab-report'), file, auth.uid())
   on conflict (booking_id) do update set report_no = excluded.report_no, tested_on = excluded.tested_on, results = excluded.results, remarks = excluded.remarks,
     file_name = excluded.file_name, file_data = excluded.file_data, uploaded_by = excluded.uploaded_by;
   update public.lab_bookings set status = 'report_ready' where id = b.id;
@@ -82,7 +97,7 @@ begin
   end if;
   if char_length(p_file_data) > 3000000 then raise exception 'The file is too big: at most about 2 MB'; end if;
   insert into public.dealer_licences (dealer_id, kind, file_name, file_data)
-  values (me, p_kind, left(coalesce(nullif(btrim(p_file_name), ''), 'licence'), 100), p_file_data)
+  values (me, p_kind, public.kr_doc_file_name(p_file_name, p_file_data, 'licence'), p_file_data)
   on conflict (dealer_id, kind) do update
     set file_name = excluded.file_name, file_data = excluded.file_data, state = 'sent', note = null,
         sent_at = now(), checked_at = null, checked_by = null;

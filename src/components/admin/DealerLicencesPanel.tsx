@@ -13,7 +13,7 @@ import { RefreshBtn } from '@/components/admin/RefreshBtn';
 import { Badge, Btn, EmptyState, INPUT, Panel, PORTAL_THEMES, Skeleton } from '@/components/portal/kit';
 import { ago, dbMessage, isSetupMissing, SETUP_NEEDED } from '@/lib/db/client';
 import { checkLicence, licenceBlob, licenceName, licencesToCheck, type LicenceToCheck } from '@/lib/db/dealer';
-import { RTF_MIME } from '@/lib/rtf';
+import { RTF_MIME, safeFileName } from '@/lib/rtf';
 
 const theme = PORTAL_THEMES.admin ?? PORTAL_THEMES.expert;
 const STATE = { sent: { label: 'Waiting', tone: 'amber' }, verified: { label: 'Checked', tone: 'green' }, rejected: { label: 'Not accepted', tone: 'red' } } as const;
@@ -53,7 +53,7 @@ export function DealerLicencesPanel() {
         // Browsers cannot show an .rtf document: it is saved, to open in Word, WordPad or LibreOffice.
         const a = document.createElement('a');
         a.href = url;
-        a.download = /\.rtf$/i.test(r.file_name) ? r.file_name : `${r.file_name}.rtf`;
+        a.download = safeFileName(r.file_name, `data:${RTF_MIME};`, 'licence');
         document.body.appendChild(a);
         a.click();
         a.remove();

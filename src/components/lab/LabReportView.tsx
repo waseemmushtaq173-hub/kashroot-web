@@ -13,7 +13,7 @@ import { Badge, Btn, INPUT } from '@/components/portal/kit';
 import { PORTAL_THEMES } from '@/components/portal/kit';
 import { toast } from '@/lib/client/toast';
 import { askExpertAboutReport, dataUrlToBlob, dayText, kindLabel, labReport, labReportFile, type LabReport } from '@/lib/db/lab';
-import { rtfDocument, saveRtf, type RtfBlock } from '@/lib/rtf';
+import { rtfDocument, safeFileName, saveRtf, type RtfBlock } from '@/lib/rtf';
 
 const NOTE = 'These are the lab’s own results. KashRoot does not change them. A lab report is a measurement of one sample, not a prescription: ask an expert before you change what you apply.';
 
@@ -84,7 +84,8 @@ export function LabReportView({ bookingId, canAsk = false, asked = false, onAske
     try {
       const f = await labReportFile(bookingId);
       if (!f) throw new Error('The lab did not attach a file.');
-      setFile({ url: URL.createObjectURL(dataUrlToBlob(f.data)), name: f.name });
+      // Saved under the extension of what the file really is, never the one the lab typed.
+      setFile({ url: URL.createObjectURL(dataUrlToBlob(f.data)), name: safeFileName(f.name, f.data, 'lab-report') });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not load the file.');
     } finally {

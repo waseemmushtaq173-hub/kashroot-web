@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { DOC_ACCEPT, isRtfFile, rtfDocument, rtfProblem, rtfText } from '../src/lib/rtf';
+import { DOC_ACCEPT, isRtfFile, rtfDocument, rtfProblem, rtfText, safeFileName } from '../src/lib/rtf';
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
 const ME = '11111111-2222-4333-8444-555555555555';
@@ -62,6 +62,14 @@ test('an .rtf upload is checked before it is sent, the same way the database che
   ]) {
     expect(rtfProblem(bad), bad).toMatch(/a field, a link or an embedded object/);
   }
+  // A kept file is saved under the extension of what it really is, whatever name the uploader typed.
+  expect(safeFileName('soil_report.hta', 'data:application/rtf;base64,e30=')).toBe('soil_report.rtf');
+  expect(safeFileName('run.bat', 'data:application/pdf;base64,JVBE')).toBe('run.pdf');
+  expect(safeFileName('C:\\Users\\x\\photo.JPG', 'data:image/jpeg;base64,/9j/')).toBe('photo.jpg');
+  expect(safeFileName('../../evil".cmd', 'data:image/png;base64,iVBO')).toBe('evil.png');
+  expect(safeFileName('', 'data:image/webp;base64,UklG', 'lab-report')).toBe('lab-report.webp');
+  expect(safeFileName('x.rtf', 'data:text/html;base64,PGgx')).toBe('x.bin');
+  expect(read('supabase/migrations/20261212000000_rich_text_files.sql')).toContain("public.kr_doc_file_name(p_file_name, file, 'lab-report')");
   // Ordinary words that merely look like the control words are fine.
   expect(rtfProblem('{\\rtf1\\ansi The field was tested, objects noted, template DDE.\\par}')).toBeNull();
   const sql = read('supabase/migrations/20261212000000_rich_text_files.sql');
