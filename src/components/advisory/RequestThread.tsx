@@ -16,6 +16,7 @@ import { ChatBubble } from '@/components/advisory/ChatBubble';
 import { addQuickReply, quickRepliesFor } from '@/components/advisory/quickReplies';
 import { LabReportView } from '@/components/lab/LabReportView';
 import { Badge, Btn, INPUT, PORTAL_THEMES, Skeleton } from '@/components/portal/kit';
+import { RichTextEditor } from '@/components/portal/RichText';
 import { MicButton } from '@/components/voice/VoiceButtons';
 import { isRtl } from '@/lib/client/speech';
 import { getRequest, KIND_LABEL, labBookingOf, listMessages, sendMessage, setRequest, STATUS_LABEL, type AdvisoryMessage, type AdvisoryRequest } from '@/lib/db/advisory';
@@ -203,7 +204,11 @@ export function RequestThread({ requestId, account, asExpert, onBack }: { reques
               </button>
             ))}
           </div>
-          <textarea id="thread-reply" rows={asExpert ? 4 : 3} className={INPUT} value={reply} onChange={(e) => setReply(e.target.value)} placeholder={asExpert ? 'Diagnosis, what to do now, products by type, and when to follow up' : 'Type or tap Speak'} />
+          {asExpert ? (
+            <RichTextEditor id="thread-reply" rows={5} value={reply} onChange={setReply} placeholder={'Diagnosis, what to do now, products by type, and when to follow up.\nUse the toolbar for bold and lists.'} />
+          ) : (
+            <textarea id="thread-reply" rows={3} className={INPUT} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Type or tap Speak" />
+          )}
           <Btn theme={theme} className="mt-3" icon={Send} disabled={busy || reply.trim().length < 2} onClick={send}>{asExpert ? 'Send answer' : 'Send'}</Btn>
         </div>
       )}

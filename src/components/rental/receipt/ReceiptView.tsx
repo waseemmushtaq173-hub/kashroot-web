@@ -13,7 +13,7 @@
  * does not hold or pass on money.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, Loader2, Phone, Printer, ShieldAlert, XCircle } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CheckCircle2, Clock, FileDown, Loader2, Phone, Printer, ShieldAlert, XCircle } from 'lucide-react';
 import { toast } from '@/lib/client/toast';
 
 import { QrImage } from '@/components/rental/receipt/QrImage';
@@ -22,6 +22,7 @@ import { countText } from '@/lib/coldStore';
 import { inr } from '@/lib/db/client';
 import { lastDay, placeLines, priceLines, type PlacedOn } from '@/lib/db/coldMap';
 import { bookingAction, bookingCode, coldReceipt, type ColdReceipt } from '@/lib/db/rentals';
+import { rtfDocument, saveRtf, type RtfBlock } from '@/lib/rtf';
 
 const theme = PORTAL_THEMES.rental;
 const day = (iso: string) => new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -133,6 +134,49 @@ export function ReceiptView({ id }: { id: string }) {
   const address = [s.address, s.area, s.district, s.state].filter(Boolean).join(', ');
   const paidTo = b.paid_to;
 
+  /** The same receipt as a Word-compatible .rtf document, to keep or send on. */
+  const saveAsRtf = () => {
+    const rent: string[][] = words.price.lines.length
+      ? words.price.lines.map((l) => [`${l.name}: ${countText(l.count, l.storage)} × ${inr(l.rate)} a month × ${b.months}`, inr(l.amount)])
+      : [[`${countWords} × ${inr(s.rate)} a month × ${b.months}`, inr(b.amount)]];
+    const blocks: RtfBlock[] = [
+      { kind: 'title', text: `KashRoot · Cold storage receipt ${bookingCode(b.id)}` },
+      { kind: 'para', text: `Booked on ${when(b.created_at)}` },
+      { kind: 'para', text: st.text, bold: true },
+      ...(b.owner_note ? [{ kind: 'para', text: `Owner’s note: ${b.owner_note}` } as RtfBlock] : []),
+      { kind: 'heading', text: 'Farmer' },
+      { kind: 'pairs', rows: [['Name', b.farmer_name], ['Mobile', b.farmer_phone]] },
+      { kind: 'heading', text: 'Cold store' },
+      {
+        kind: 'pairs',
+        rows: [
+          ['Store', s.title],
+          ['Address', address],
+          ['Owner', `${s.owner_name}, ${s.phone}`],
+          ...(s.manager_phone ? [['Manager', `${s.manager_name ? `${s.manager_name}, ` : ''}${s.manager_phone}`] as [string, string]] : []),
+        ],
+      },
+      { kind: 'heading', text: 'Space booked' },
+      { kind: 'para', text: countWords, bold: true },
+      { kind: 'para', text: `From ${day(b.start)} to ${day(lastDay(b.start, b.months))} (${b.months} month${b.months === 1 ? '' : 's'})` },
+      ...(words.lines.length ? [{ kind: 'list', items: words.lines.map((l) => `${l.text}: ${countText(l.count, l.storage)}`) } as RtfBlock] : []),
+      { kind: 'heading', text: 'Rent' },
+      { kind: 'table', head: ['Item', 'Amount'], rows: [...rent, ['Total', inr(b.amount)]] },
+      { kind: 'heading', text: 'Payment' },
+      {
+        kind: 'pairs',
+        rows: [
+          ['Payment reference', `${b.payment_ref ?? 'not given yet'}${b.paid_at ? `, given on ${when(b.paid_at)}` : ''}`],
+          ...(paidTo ? [['Paid to', [paidTo.name, paidTo.account_end ? `bank account ending ${paidTo.account_end}${paidTo.ifsc ? ` (${paidTo.ifsc})` : ''}` : '', paidTo.upi ? `UPI ${paidTo.upi}` : ''].filter(Boolean).join(', ')] as [string, string]] : []),
+          ...(b.confirmed_at ? [['Confirmed by the owner', when(b.confirmed_at)] as [string, string]] : []),
+        ],
+      },
+      { kind: 'para', text: `Check this receipt on KashRoot: ${here}`, small: true },
+      { kind: 'para', text: 'This receipt records what the farmer says they paid directly to the cold store owner, and whether the owner confirmed it. KashRoot does not hold or pass on any money.', small: true },
+    ];
+    saveRtf(`KashRoot-receipt-${bookingCode(b.id)}`, rtfDocument(blocks));
+  };
+
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 print:max-w-none print:p-0">
       {/* Printing shows the receipt only: not the site's menus, nor these buttons. */}
@@ -142,7 +186,10 @@ export function ReceiptView({ id }: { id: string }) {
         <a href={back} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-semibold text-slate-700 no-underline hover:bg-slate-900/5 hover:no-underline">
           <ArrowLeft className="h-4 w-4" aria-hidden /> {backLabel}
         </a>
-        <Btn theme={theme} icon={Printer} className="min-h-[44px]" onClick={() => window.print()}>Print / Save as PDF</Btn>
+        <div className="flex flex-wrap gap-2">
+          <Btn theme={theme} variant="soft" icon={FileDown} className="min-h-[44px]" onClick={saveAsRtf}>Download (.rtf)</Btn>
+          <Btn theme={theme} icon={Printer} className="min-h-[44px]" onClick={() => window.print()}>Print / Save as PDF</Btn>
+        </div>
       </div>
 
       {receipt.viewer === 'owner' && (

@@ -7,6 +7,7 @@
  * with a reason. The owner or a manager changes details and prices; staff take requests and upload reports. Each step
  * emails the farmer (20261128000000_soil_lab_tests.sql).
  */
+import { DOC_ACCEPT } from '@/lib/rtf';
 import { useCallback, useEffect, useState } from 'react';
 import { CalendarCheck, CheckCircle2, ClipboardList, FileUp, FlaskConical, Loader2, MapPin, Phone, Plus, Settings, Trash2, X } from 'lucide-react';
 
@@ -209,7 +210,7 @@ function ReportForm({ request, onClose, onDone }: { request: LabRequest; onClose
   // A name without a result is left out when uploading; a result without a name is not allowed.
   const filled = rows.filter((r) => r.parameter.trim() && r.value.trim()).length;
   const unnamed = rows.some((r) => r.value.trim() !== '' && r.parameter.trim() === '');
-  const problem = unnamed ? 'Each result needs a name, for example “pH”.' : filled === 0 && !file ? 'Type at least one result, or attach the lab’s own file (PDF or photo).' : null;
+  const problem = unnamed ? 'Each result needs a name, for example “pH”.' : filled === 0 && !file ? 'Type at least one result, or attach the lab’s own file (PDF, photo or .rtf).' : null;
 
   const pick = (f: File | null) => {
     if (!f) return setFile(null);
@@ -275,8 +276,8 @@ function ReportForm({ request, onClose, onDone }: { request: LabRequest; onClose
         </div>
         <Field label="Remarks for the farmer (optional)"><textarea className={INPUT} rows={3} maxLength={2000} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder="e.g. Organic carbon is low: add well-rotted FYM before the next spray." /></Field>
         <div>
-          <label htmlFor="lab-file" className="text-sm font-medium text-ink">Your own report file (PDF or photo, up to {Math.round(MAX_FILE_BYTES / 1_000_000)} MB)</label>
-          <input id="lab-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(e) => pick(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-forest-soft file:px-4 file:font-semibold file:text-forest-deep" />
+          <label htmlFor="lab-file" className="text-sm font-medium text-ink">Your own report file (PDF, photo or Word saved as .rtf, up to {Math.round(MAX_FILE_BYTES / 1_000_000)} MB)</label>
+          <input id="lab-file" type="file" accept={DOC_ACCEPT} onChange={(e) => pick(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-forest-soft file:px-4 file:font-semibold file:text-forest-deep" />
           {file && <p className="mt-1 text-xs text-slate-600">{file.name} · {(file.size / 1000).toFixed(0)} KB</p>}
           {fileError && <p role="alert" className="mt-1 text-sm text-rose-800">{fileError}</p>}
         </div>

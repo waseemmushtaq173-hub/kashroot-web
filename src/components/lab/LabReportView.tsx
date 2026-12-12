@@ -2,17 +2,46 @@
 
 /**
  * A lab's report for one test, as the lab uploaded it: the values it measured (with its own rating words), its remarks
- * and its own file (PDF or photo, fetched on its own when asked for). The farmer can ask an expert about it; an expert
+ * and its own file (PDF, photo or .rtf document, fetched on its own when asked for). The farmer can ask an expert about it; an expert
  * the farmer asked reads the same report from the advice thread. The database decides who may read (kr_lab_report).
  */
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { FileText, Loader2, MessageCircleQuestion } from 'lucide-react';
+import { FileDown, FileText, Loader2, MessageCircleQuestion } from 'lucide-react';
 
 import { Badge, Btn, INPUT } from '@/components/portal/kit';
 import { PORTAL_THEMES } from '@/components/portal/kit';
 import { toast } from '@/lib/client/toast';
 import { askExpertAboutReport, dataUrlToBlob, dayText, kindLabel, labReport, labReportFile, type LabReport } from '@/lib/db/lab';
+import { rtfDocument, safeFileName, saveRtf, type RtfBlock } from '@/lib/rtf';
+
+const NOTE = 'These are the lab’s own results. KashRoot does not change them. A lab report is a measurement of one sample, not a prescription: ask an expert before you change what you apply.';
+
+/** The report as a Word-compatible .rtf document: the details, the values table and the lab's remarks. */
+export function labReportRtf(r: LabReport): string {
+  const blocks: RtfBlock[] = [
+    { kind: 'title', text: `KashRoot · ${r.test_name}` },
+    {
+      kind: 'pairs',
+      rows: [
+        ['Lab', r.lab_name],
+        ['Sample', kindLabel(r.sample_kind)],
+        ...(r.crop ? [['Crop', r.crop] as [string, string]] : []),
+        ['District', r.district],
+        ['Booking', r.code],
+        ...(r.report_no ? [['Report no.', r.report_no] as [string, string]] : []),
+        ...(r.tested_on ? [['Tested on', dayText(r.tested_on)] as [string, string]] : []),
+      ],
+    },
+  ];
+  if (r.results.length) {
+    blocks.push({ kind: 'heading', text: 'Values measured' }, { kind: 'table', head: ['Value', 'Result', 'Unit', 'Lab’s rating'], rows: r.results.map((x) => [x.parameter, x.value, x.unit || '—', x.rating || '—']) });
+  }
+  if (r.remarks) blocks.push({ kind: 'heading', text: 'The lab’s remarks' }, { kind: 'para', text: r.remarks });
+  if (r.has_file) blocks.push({ kind: 'para', text: `The lab also attached its own file${r.file_name ? ` (${r.file_name})` : ''}: open it on KashRoot.`, small: true });
+  blocks.push({ kind: 'para', text: NOTE, small: true });
+  return rtfDocument(blocks);
+}
 
 const theme = PORTAL_THEMES.farmer;
 
@@ -55,7 +84,8 @@ export function LabReportView({ bookingId, canAsk = false, asked = false, onAske
     try {
       const f = await labReportFile(bookingId);
       if (!f) throw new Error('The lab did not attach a file.');
-      setFile({ url: URL.createObjectURL(dataUrlToBlob(f.data)), name: f.name });
+      // Saved under the extension of what the file really is, never the one the lab typed.
+      setFile({ url: URL.createObjectURL(dataUrlToBlob(f.data)), name: safeFileName(f.name, f.data, 'lab-report') });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not load the file.');
     } finally {
@@ -132,7 +162,7 @@ export function LabReportView({ bookingId, canAsk = false, asked = false, onAske
         <div>
           {file ? (
             <a href={file.url} target="_blank" rel="noopener noreferrer" download={file.name} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 font-semibold text-forest-deep ring-1 ring-forest-line hover:bg-forest-soft">
-              <FileText className="h-4 w-4" aria-hidden /> Open the lab’s file ({file.name})
+              <FileText className="h-4 w-4" aria-hidden /> {/\.rtf$/i.test(file.name) ? 'Save' : 'Open'} the lab’s file ({file.name})
             </a>
           ) : (
             <Btn theme={theme} variant="soft" icon={fileBusy ? Loader2 : FileText} disabled={fileBusy} onClick={() => void loadFile()}>
@@ -142,7 +172,12 @@ export function LabReportView({ bookingId, canAsk = false, asked = false, onAske
         </div>
       )}
 
-      <p className="text-xs text-slate-600">These are the lab’s own results. KashRoot does not change them. A lab report is a measurement of one sample, not a prescription: ask an expert before you change what you apply.</p>
+      <div>
+        <Btn theme={theme} variant="soft" icon={FileDown} onClick={() => saveRtf(`KashRoot-soil-report-${report.code}`, labReportRtf(report))}>Download report (.rtf)</Btn>
+        <p className="mt-1 text-xs text-slate-600">Opens in Word, WordPad or LibreOffice.</p>
+      </div>
+
+      <p className="text-xs text-slate-600">{NOTE}</p>
 
       {canAsk && (
         <div className="rounded-xl bg-forest-soft p-3 ring-1 ring-forest-line">

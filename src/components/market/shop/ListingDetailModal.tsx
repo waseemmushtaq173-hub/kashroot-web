@@ -6,6 +6,7 @@
  */
 'use client';
 
+import { RichText } from '@/components/portal/RichText';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import React from 'react';
 import dynamic from 'next/dynamic';
@@ -365,7 +366,7 @@ const ListingDetailModalInner = React.memo(function ListingDetailModalInner({ li
           <span className="text-sm font-normal text-slate-500">/ {l.unit}</span>{l.box_capacity_kg && <span className="text-xs text-forest font-semibold ml-2">({l.box_capacity_kg} kg / box)</span>}
         </div>
         <p className="text-sm text-slate-500">{stockText} in stock{l.box_capacity_kg ? ` · ${totalWeightKg!.toLocaleString('en-IN')} kg total` : ''}</p>
-        {l.details && <p className="mt-2 line-clamp-3 text-sm text-slate-600">{l.details}</p>}
+        {l.details && <RichText text={l.details} className="mt-2 text-sm text-slate-600" />}
 
         {/* Packing specs for produce */}
         {(l.box_capacity_kg || l.packing_layers || l.apples_per_box) && (

@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import { toast } from '@/lib/client/toast';
 
 import { Field, INPUT } from '@/components/portal/kit';
+import { RichTextEditor } from '@/components/portal/RichText';
 import { applesFor, GRADE_CHOICES, LAYER_CHOICES } from '@/lib/packing';
 import { reverseGeocode, nowIST, type GeoResult, engravePhotoFrame, startEngravedVideo } from '@/lib/geoStampMedia';
 import { PRODUCE, SUBCATEGORIES, UNITS, type ListingInput } from '@/lib/db/market';
@@ -541,9 +542,10 @@ export function ProductForm({ value: v, onChange, isNew = false, payout, onPayou
         <input type="tel" inputMode="numeric" autoComplete="tel" className={`${INPUT} min-h-11`} value={v.phone} onChange={(e) => set('phone', e.target.value)} placeholder="e.g. 9876543210" />
       </Field>
       <div className="sm:col-span-2">
-        <Field label="Details (optional)">
-          <textarea rows={2} className={INPUT} value={v.details ?? ''} onChange={(e) => set('details', e.target.value)} placeholder="Delivery area, minimum order, delivery time" />
-        </Field>
+        <label htmlFor="product-details" className="block text-sm font-medium text-ink">Details (optional)</label>
+        <div className="mt-1.5">
+          <RichTextEditor id="product-details" rows={3} maxLength={1000} value={v.details ?? ''} onChange={(next) => set('details', next)} placeholder="Delivery area, minimum order, delivery time" />
+        </div>
       </div>
       {produce && !needsLiveMedia && (
         <div className="sm:col-span-2">

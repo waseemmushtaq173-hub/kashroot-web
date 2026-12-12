@@ -9,6 +9,7 @@
  */
 import { dbMessage, supabase } from '@/lib/db/client';
 import { dataUrlToBlob, readFileAsDataUrl } from '@/lib/db/lab';
+import { isRtfFile } from '@/lib/rtf';
 import type { Remote } from '@/lib/db/saved';
 
 export type StockType = 'fertilizer' | 'pesticide' | 'seed' | 'other';
@@ -78,6 +79,7 @@ const LICENCE_COLUMNS = 'kind, file_name, state, note, sent_at, checked_at';
 /** About 2 MB: the file is kept as text, a third bigger, under the database's 3,000,000-character limit. */
 const MAX_BYTES = 2_200_000;
 const TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+const isDoc = (file: File) => TYPES.includes(file.type) || isRtfFile(file);
 
 /** This dealer's licence files (without the files themselves). */
 export async function myLicences(me: string): Promise<LicenceFile[]> {
@@ -88,7 +90,7 @@ export async function myLicences(me: string): Promise<LicenceFile[]> {
 
 /** Send (or replace) a licence file: it waits for KashRoot to check it. */
 export async function sendLicence(kind: LicenceKind, file: File): Promise<void> {
-  if (!TYPES.includes(file.type)) throw new Error('Send the licence as a PDF or a photo (JPG, PNG or WebP).');
+  if (!isDoc(file)) throw new Error('Send the licence as a PDF, a photo (JPG, PNG or WebP) or a Word document saved as Rich Text (.rtf).');
   if (file.size > MAX_BYTES) throw new Error('The file is too big: at most 2 MB. Take a photo of the licence instead, or make the PDF smaller.');
   const data = await readFileAsDataUrl(file);
   const { error } = await supabase.rpc('kr_dealer_licence_send', { p_kind: kind, p_file_name: file.name.slice(0, 100), p_file_data: data });
@@ -129,7 +131,7 @@ export async function licencesToCheck(): Promise<LicenceToCheck[]> {
     .sort((a, b) => order[a.state] - order[b.state] || b.sent_at.localeCompare(a.sent_at));
 }
 
-/** The file itself, to open. */
+/** The file itself, to open (a PDF or photo) or save (an .rtf document). */
 export async function licenceBlob(dealer: string, kind: LicenceKind): Promise<Blob> {
   const { data, error } = await supabase.from('dealer_licences').select('file_data').eq('dealer_id', dealer).eq('kind', kind).maybeSingle();
   if (error || !data) throw new Error(dbMessage(error, 'That licence file is no longer there.'));
