@@ -50,9 +50,20 @@ test('an .rtf upload is checked before it is sent, the same way the database che
   expect(DOC_ACCEPT).toContain('.rtf');
   expect(rtfProblem('{\\rtf1\\ansi Soil pH 6.4\\par}')).toBeNull();
   expect(rtfProblem('MZ not a document')).toMatch(/not a real \.rtf/);
-  for (const bad of ['{\\rtf1 {\\object\\objemb}}', '{\\rtf1 {\\*\\objdata 01}}', '{\\rtf1 {\\*\\template http://x}}', '{\\rtf1 {\\field{\\*\\fldinst DDEAUTO cmd}}}', '{\\rtf1 {\\*\\datastore 01}}']) {
-    expect(rtfProblem(bad)).toMatch(/embedded object or an automatic link/);
+  for (const bad of [
+    '{\\rtf1 {\\object\\objemb}}', '{\\rtf1 {\\*\\objdata 01}}', '{\\rtf1 {\\*\\template http://x}}', '{\\rtf1 {\\*\\datastore 01}}',
+    '{\\rtf1 {\\field{\\*\\fldinst DDEAUTO cmd}}}',
+    // the ways round a word list: lower case, a split or escaped keyword, other fields that fetch, odd case, a line break
+    '{\\rtf1 {\\field{\\*\\fldinst ddeauto c:\\\\windows\\\\system32\\\\cmd.exe "/k calc"}}}',
+    "{\\rtf1 {\\field{\\*\\fldinst {D}{DEAUTO} cmd}}}", "{\\rtf1 {\\field{\\*\\fldinst \\'44DEAUTO cmd}}}",
+    '{\\rtf1 {\\field{\\*\\fldinst INCLUDEPICTURE "\\\\\\\\attacker\\\\x" \\\\d}}}', '{\\rtf1 {\\field{\\*\\fldinst LINK Excel "http://x"}}}',
+    '{\\rtf1 {\\FIELD{\\*\\FLDINST X}}}', '{\\rtf1 {\\fi\r\neld{\\*\\fld\ninst X}}}',
+    '{\\rtf1 {\\*\\mailmerge {\\*\\mmconnectstr x}}}', '{\\rtf1 {\\shp{\\*\\shpinst{\\sp{\\sn pibName}{\\sv \\\\\\\\attacker\\\\x}}}}}',
+  ]) {
+    expect(rtfProblem(bad), bad).toMatch(/a field, a link or an embedded object/);
   }
+  // Ordinary words that merely look like the control words are fine.
+  expect(rtfProblem('{\\rtf1\\ansi The field was tested, objects noted, template DDE.\\par}')).toBeNull();
   const sql = read('supabase/migrations/20261212000000_rich_text_files.sql');
   expect(sql).toContain("alter table public.lab_reports add constraint lab_reports_file_data_check check (public.kr_doc_file_ok(file_data));");
   expect(sql).toContain("alter table public.dealer_licences add constraint dealer_licences_file_data_check check (public.kr_doc_file_ok(file_data));");
@@ -91,7 +102,7 @@ async function dealer(page: Page) {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test('a dealer sends a licence as an .rtf document; one with an embedded object is refused before sending', async ({ page }) => {
+  test('a dealer sends a licence as an .rtf document; one with an embedded object or a field is refused before sending', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const sends = await dealer(page);
@@ -103,7 +114,13 @@ test.describe('on a phone', () => {
     // A document saved from Word as an .rtf with an embedded object: refused, nothing sent.
     let [chooser] = await Promise.all([page.waitForEvent('filechooser'), gst.getByRole('button', { name: 'Upload' }).click()]);
     await chooser.setFiles({ name: 'gst.rtf', mimeType: 'application/rtf', buffer: Buffer.from('{\\rtf1\\ansi {\\object\\objemb {\\*\\objdata 0105}}}') });
-    await expect(page.getByText(/embedded object or an automatic link/)).toBeVisible();
+    await expect(page.getByText(/a field, a link or an embedded object/)).toBeVisible();
+    expect(sends).toHaveLength(0);
+
+    // A field written in lower case (Word runs it all the same): refused too, nothing sent.
+    [chooser] = await Promise.all([page.waitForEvent('filechooser'), gst.getByRole('button', { name: 'Upload' }).click()]);
+    await chooser.setFiles({ name: 'gst.rtf', mimeType: '', buffer: Buffer.from('{\\rtf1 {\\field{\\*\\fldinst ddeauto cmd}}}') });
+    await expect(page.getByText(/a field, a link or an embedded object/)).toHaveCount(2);
     expect(sends).toHaveLength(0);
 
     // A plain .rtf (the phone gives it no type): sent as application/rtf, byte for byte.

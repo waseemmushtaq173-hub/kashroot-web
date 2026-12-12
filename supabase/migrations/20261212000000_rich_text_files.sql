@@ -1,7 +1,10 @@
 -- Rich Text Format (.rtf) files (lib/rtf): a lab's own soil report and a dealer's licence file may be a Word document saved
 -- as .rtf, as well as a PDF or a photo. An .rtf file is accepted only when it really is RTF (it starts with {\rtf) and has
--- nothing a word processor would fetch or run on its own: embedded objects (\object, \objdata, \objclass), a remote
--- template (\template), a data store (\*\datastore) or a DDE field. The same check runs in the browser before upload.
+-- nothing a word processor would fetch or run on its own. Rather than look for particular dangerous words (which can be
+-- written in another case, split or escaped), every field is refused: \field, \fldinst and \fldrslt cover DDE, DDEAUTO,
+-- INCLUDEPICTURE, INCLUDETEXT, LINK and the rest. So are embedded objects (\obj...), a remote template (\template), a
+-- data store (\*\datastore), a mail-merge data source (\mailmerge) and a linked shape picture (pibName). Control words
+-- are matched in any case, after the line breaks a reader skips are taken out. The same check runs in the browser.
 -- Safe to run again.
 
 -- Is this data: address a file KashRoot keeps (PDF, JPEG, PNG, WebP or safe RTF, up to about 2 MB)? Null is allowed.
@@ -18,12 +21,13 @@ begin
   exception when others then
     return false;
   end;
-  -- As text, with every backslash doubled and other bytes written as \nnn (encode ... 'escape').
-  t := encode(raw, 'escape');
-  if left(ltrim(t, E' \t\r\n'), 6) <> '{\\rtf' then return false; end if;
-  if lower(t) ~ '\\\\(object|objdata|objclass|template)([^a-z]|$)' then return false; end if;
-  if lower(t) ~ '\\\\\*\\\\datastore' then return false; end if;
-  if t ~ '\mDDE(AUTO)?\M' then return false; end if;
+  -- A text document has no zero bytes; every other byte reads as one character in LATIN1, so nothing is lost.
+  if position(decode('00', 'hex') in raw) > 0 then return false; end if;
+  -- Lower case, without the carriage returns and line feeds an RTF reader skips (so \fi<newline>eld is still \field).
+  t := lower(translate(convert_from(raw, 'LATIN1'), E'\r\n', ''));
+  if left(ltrim(t, E' \t'), 5) <> '{\rtf' then return false; end if;
+  if t ~ '\\(field|fldinst|fldrslt|obj[a-z]*|template|datastore|mailmerge)([^a-z]|$)' then return false; end if;
+  if t ~ '\\sn[ \t]*pibname' then return false; end if;
   return true;
 end $$;
 
@@ -54,7 +58,7 @@ begin
   if jsonb_array_length(clean) > 40 then raise exception 'Up to 40 values in one report.'; end if;
   if jsonb_array_length(clean) = 0 and file is null then raise exception 'Add the values, or the lab''s own file (PDF, photo or .rtf).'; end if;
   if file is not null and not public.kr_doc_file_ok(file) then
-    raise exception 'The file must be a PDF, a photo (JPG, PNG or WebP) or a safe Rich Text (.rtf) document of up to 2 MB.';
+    raise exception 'The file must be a PDF, a photo (JPG, PNG or WebP) or a safe Rich Text (.rtf) document (no fields, links or embedded objects) of up to 2 MB.';
   end if;
   insert into public.lab_reports (booking_id, org_id, farmer_id, report_no, tested_on, results, remarks, file_name, file_data, uploaded_by)
   values (b.id, b.org_id, b.farmer_id, left(nullif(btrim(coalesce(p_report_no, '')), ''), 40), p_tested_on, clean, left(nullif(btrim(coalesce(p_remarks, '')), ''), 2000),
@@ -74,7 +78,7 @@ declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Sign in first'; end if;
   if p_file_data is null or char_length(p_file_data) <= 3000000 and not public.kr_doc_file_ok(p_file_data) then
-    raise exception 'Send a PDF, a photo (JPG, PNG or WebP) or a safe Rich Text (.rtf) document';
+    raise exception 'Send a PDF, a photo (JPG, PNG or WebP) or a safe Rich Text (.rtf) document (no fields, links or embedded objects)';
   end if;
   if char_length(p_file_data) > 3000000 then raise exception 'The file is too big: at most about 2 MB'; end if;
   insert into public.dealer_licences (dealer_id, kind, file_name, file_data)

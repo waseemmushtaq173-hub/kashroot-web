@@ -1,5 +1,6 @@
 -- Rich Text Format files (20261212000000_rich_text_files.sql): a safe .rtf document is kept like a PDF or a photo; an
--- .rtf with an embedded object, a remote template or a DDE field is refused, as is a file that only claims to be RTF.
+-- .rtf with any field (DDE in any case, split or escaped; INCLUDEPICTURE; LINK), an embedded object, a remote template,
+-- a data store, a mail merge or a linked picture is refused, as is a file that only claims to be RTF.
 -- A dealer can send a safe .rtf licence. Rolled back.
 \set ON_ERROR_STOP on
 create temp table t (step text, ok boolean);
@@ -12,6 +13,14 @@ insert into f select n, 'data:application/rtf;base64,' || replace(encode(convert
   ('template', '{\rtf1\ansi {\*\template http://example.com/x.dotm} hi}'),
   ('dde', '{\rtf1\ansi {\field{\*\fldinst DDEAUTO c:\\windows\\system32\\cmd.exe "/k calc"}}}'),
   ('datastore', '{\rtf1\ansi {\*\datastore 0105000002000000}}'),
+  ('dde lower', '{\rtf1\ansi {\field{\*\fldinst ddeauto c:\\windows\\system32\\cmd.exe "/k calc"}}}'),
+  ('dde split', '{\rtf1\ansi {\field{\*\fldinst {D}{DEAUTO} cmd}}}'),
+  ('dde hex', '{\rtf1\ansi {\field{\*\fldinst \''44DEAUTO cmd}}}'),
+  ('includepicture', '{\rtf1\ansi {\field{\*\fldinst INCLUDEPICTURE "\\\\attacker\\x" \\d}}}'),
+  ('upper', '{\rtf1\ansi {\FIELD{\*\FLDINST LINK Excel x}}}'),
+  ('mailmerge', '{\rtf1\ansi {\*\mailmerge {\*\mmconnectstr x}}}'),
+  ('linked picture', '{\rtf1\ansi {\shp{\*\shpinst{\sp{\sn pibName}{\sv \\\\attacker\\x}}}}}'),
+  ('words', '{\rtf1\ansi The field was tested, objects noted, template DDE.\par}'),
   ('fake', 'MZ this is a program, not a document')
 ) as v(n, body);
 insert into f values ('pdf', 'data:application/pdf;base64,JVBERi0='), ('html', 'data:text/html;base64,PGgxPg=='), ('broken', 'data:application/rtf;base64,***');
@@ -23,6 +32,16 @@ insert into t select 'an .rtf with an embedded object is refused', not public.kr
 insert into t select 'an .rtf with a remote template is refused', not public.kr_doc_file_ok((select data from f where name = 'template'));
 insert into t select 'an .rtf with a DDE field is refused', not public.kr_doc_file_ok((select data from f where name = 'dde'));
 insert into t select 'an .rtf with a data store is refused', not public.kr_doc_file_ok((select data from f where name = 'datastore'));
+insert into t select 'a field is refused in lower case', not public.kr_doc_file_ok((select data from f where name = 'dde lower'));
+insert into t select 'a field is refused when its word is split', not public.kr_doc_file_ok((select data from f where name = 'dde split'));
+insert into t select 'a field is refused when its word is escaped', not public.kr_doc_file_ok((select data from f where name = 'dde hex'));
+insert into t select 'an INCLUDEPICTURE field is refused', not public.kr_doc_file_ok((select data from f where name = 'includepicture'));
+insert into t select 'a field in upper case is refused', not public.kr_doc_file_ok((select data from f where name = 'upper'));
+insert into t select 'a mail merge data source is refused', not public.kr_doc_file_ok((select data from f where name = 'mailmerge'));
+insert into t select 'a linked shape picture is refused', not public.kr_doc_file_ok((select data from f where name = 'linked picture'));
+insert into t select 'a field split by a line break is refused', not public.kr_doc_file_ok('data:application/rtf;base64,' || replace(encode(convert_to(E'{\\rtf1 {\\fi\r\neld{\\*\\fldinst X}}}', 'UTF8'), 'base64'), E'\n', ''));
+insert into t select 'a file with a zero byte is refused', not public.kr_doc_file_ok('data:application/rtf;base64,' || encode(decode('7b5c727466310020', 'hex'), 'base64'));
+insert into t select 'ordinary words like field, object and DDE are fine', public.kr_doc_file_ok((select data from f where name = 'words'));
 insert into t select 'a file that only claims to be .rtf is refused', not public.kr_doc_file_ok((select data from f where name = 'fake'));
 insert into t select 'broken base64 is refused', not public.kr_doc_file_ok((select data from f where name = 'broken'));
 insert into t select 'a web page is refused', not public.kr_doc_file_ok((select data from f where name = 'html'));
@@ -59,5 +78,5 @@ select count(*) filter (where not ok) > 0 as bad, coalesce(string_agg(step, '; '
 \echo 'FAIL: rich text files —' :'which'
 select 1 / 0 as fail;
 \else
-\echo 'PASS: safe .rtf files are kept like PDFs and photos; embedded objects, remote templates, DDE fields and fake .rtf files are refused'
+\echo 'PASS: safe .rtf files are kept like PDFs and photos; fields, embedded objects, remote templates, mail merges, linked pictures and fake .rtf files are refused'
 \endif

@@ -1,8 +1,9 @@
 /**
  * Rich Text Format (.rtf) in KashRoot, the format Word, WordPad and LibreOffice open:
  *   - Uploads: a lab's soil report and a dealer's licence can be an .rtf file as well as a PDF or a photo. A file is
- *     accepted only when it really is RTF and carries nothing that runs on its own in a word processor (embedded objects,
- *     DDE fields, remote templates); the database checks the same (20261212000000_rich_text_files.sql).
+ *     accepted only when it really is RTF and carries nothing a word processor fetches or runs on its own: no field at all
+ *     (DDE, INCLUDEPICTURE, LINK…), embedded object, remote template, data store, mail merge or linked picture. The
+ *     database checks the same (20261212000000_rich_text_files.sql).
  *   - Downloads: the cold store receipt and the soil-test report can be saved as an .rtf document (rtfDocument, saveRtf).
  */
 
@@ -15,13 +16,18 @@ export function isRtfFile(file: { name?: string; type: string }): boolean {
   return file.type === 'application/rtf' || file.type === 'text/rtf' || /\.rtf$/i.test(file.name ?? '');
 }
 
-/** Control words that make a word processor fetch or run something; an upload that has one is refused. */
-const UNSAFE = [/\\object\b/i, /\\objdata\b/i, /\\objclass\b/i, /\\template\b/i, /\bDDEAUTO\b/i, /\bDDE\b/, /\\\*\\datastore\b/i];
+/**
+ * Control words that make a word processor fetch or run something. Every field is refused rather than particular field
+ * words (DDEAUTO, INCLUDEPICTURE…), which could be written in another case, split across groups or escaped.
+ */
+const UNSAFE = [/\\(field|fldinst|fldrslt|obj[a-z]*|template|datastore|mailmerge)(?![a-z])/, /\\sn[ \t]*pibname/];
 
-/** Why this text cannot be uploaded as RTF, in words; null when it can. */
+/** Why this text cannot be uploaded as RTF, in words; null when it can. Matches the database's kr_doc_file_ok. */
 export function rtfProblem(text: string): string | null {
-  if (!text.trimStart().startsWith('{\\rtf')) return 'This is not a real .rtf file. Save it again as "Rich Text Format (.rtf)", or send a PDF.';
-  if (UNSAFE.some((re) => re.test(text))) return 'This .rtf file has an embedded object or an automatic link in it, which KashRoot does not accept for safety. Save it as a PDF instead.';
+  // In any case, without the line breaks an RTF reader skips.
+  const t = text.replace(/[\r\n]/g, '').toLowerCase();
+  if (text.includes('\0') || !t.replace(/^[ \t]+/, '').startsWith('{\\rtf')) return 'This is not a real .rtf file. Save it again as "Rich Text Format (.rtf)", or send a PDF.';
+  if (UNSAFE.some((re) => re.test(t))) return 'This .rtf file has a field, a link or an embedded object in it (page numbers and pasted links count), which KashRoot does not accept for safety. Save it as a PDF instead.';
   return null;
 }
 
