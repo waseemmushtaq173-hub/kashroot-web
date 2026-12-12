@@ -10147,8 +10147,10 @@ notify pgrst, 'reload schema';
 -- nothing a word processor would fetch or run on its own. Rather than look for particular dangerous words (which can be
 -- written in another case, split or escaped), every field is refused: \field, \fldinst and \fldrslt cover DDE, DDEAUTO,
 -- INCLUDEPICTURE, INCLUDETEXT, LINK and the rest. So are embedded objects (\obj...), a remote template (\template), a
--- data store (\*\datastore), a mail-merge data source (\mailmerge) and a linked shape picture (pibName). Control words
--- are matched in any case, after the line breaks a reader skips are taken out. The same check runs in the browser.
+-- data store (\*\datastore), a mail-merge data source (\mailmerge) and every shape or picture property (\shp..., \sp,
+-- \sn, \sv, \picprop), since a property such as pibName can link a picture from another computer and its name can be
+-- escaped or split. Control words are matched in any case, after the line breaks a reader skips are taken out. The same
+-- check runs in the browser.
 -- A kept file's name always ends in the extension of what it really is (kr_doc_file_name). Safe to run again.
 
 -- Is this data: address a file KashRoot keeps (PDF, JPEG, PNG, WebP or safe RTF, up to about 2 MB)? Null is allowed.
@@ -10170,8 +10172,7 @@ begin
   -- Lower case, without the carriage returns and line feeds an RTF reader skips (so \fi<newline>eld is still \field).
   t := lower(translate(convert_from(raw, 'LATIN1'), E'\r\n', ''));
   if left(ltrim(t, E' \t'), 5) <> '{\rtf' then return false; end if;
-  if t ~ '\\(field|fldinst|fldrslt|obj[a-z]*|template|datastore|mailmerge)([^a-z]|$)' then return false; end if;
-  if t ~ '\\sn[ \t]*pibname' then return false; end if;
+  if t ~ '\\(field|fldinst|fldrslt|obj[a-z]*|template|datastore|mailmerge|shp[a-z]*|sp|sn|sv|picprop)([^a-z]|$)' then return false; end if;
   return true;
 end $$;
 
@@ -10217,7 +10218,7 @@ begin
   if jsonb_array_length(clean) > 40 then raise exception 'Up to 40 values in one report.'; end if;
   if jsonb_array_length(clean) = 0 and file is null then raise exception 'Add the values, or the lab''s own file (PDF, photo or .rtf).'; end if;
   if file is not null and not public.kr_doc_file_ok(file) then
-    raise exception 'The file must be a PDF, a photo (JPG, PNG or WebP) or a safe Rich Text (.rtf) document (no fields, links or embedded objects) of up to 2 MB.';
+    raise exception 'The file must be a PDF, a photo (JPG, PNG or WebP) or a safe Rich Text (.rtf) document (no fields, links, shapes or embedded objects) of up to 2 MB.';
   end if;
   insert into public.lab_reports (booking_id, org_id, farmer_id, report_no, tested_on, results, remarks, file_name, file_data, uploaded_by)
   values (b.id, b.org_id, b.farmer_id, left(nullif(btrim(coalesce(p_report_no, '')), ''), 40), p_tested_on, clean, left(nullif(btrim(coalesce(p_remarks, '')), ''), 2000),
@@ -10237,7 +10238,7 @@ declare me uuid := auth.uid();
 begin
   if me is null then raise exception 'Sign in first'; end if;
   if p_file_data is null or char_length(p_file_data) <= 3000000 and not public.kr_doc_file_ok(p_file_data) then
-    raise exception 'Send a PDF, a photo (JPG, PNG or WebP) or a safe Rich Text (.rtf) document (no fields, links or embedded objects)';
+    raise exception 'Send a PDF, a photo (JPG, PNG or WebP) or a safe Rich Text (.rtf) document (no fields, links, shapes or embedded objects)';
   end if;
   if char_length(p_file_data) > 3000000 then raise exception 'The file is too big: at most about 2 MB'; end if;
   insert into public.dealer_licences (dealer_id, kind, file_name, file_data)

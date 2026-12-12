@@ -20,6 +20,10 @@ insert into f select n, 'data:application/rtf;base64,' || replace(encode(convert
   ('upper', '{\rtf1\ansi {\FIELD{\*\FLDINST LINK Excel x}}}'),
   ('mailmerge', '{\rtf1\ansi {\*\mailmerge {\*\mmconnectstr x}}}'),
   ('linked picture', '{\rtf1\ansi {\shp{\*\shpinst{\sp{\sn pibName}{\sv \\\\attacker\\x}}}}}'),
+  ('pib escaped', '{\rtf1\ansi {\*\picprop{\sp{\sn \''70ibName}{\sv x}}}}'),
+  ('pib split', '{\rtf1\ansi {\sp{\sn {\*\x}pibName}{\sv x}}}'),
+  ('pib empty group', '{\rtf1\ansi {\sp{\SN pib{}Name}{\sv x}}}'),
+  ('lookalikes', '{\rtf1 {\stylesheet{\s1\snext0 Normal;}}\sprsspbf Text\par}'),
   ('words', '{\rtf1\ansi The field was tested, objects noted, template DDE.\par}'),
   ('fake', 'MZ this is a program, not a document')
 ) as v(n, body);
@@ -39,6 +43,10 @@ insert into t select 'an INCLUDEPICTURE field is refused', not public.kr_doc_fil
 insert into t select 'a field in upper case is refused', not public.kr_doc_file_ok((select data from f where name = 'upper'));
 insert into t select 'a mail merge data source is refused', not public.kr_doc_file_ok((select data from f where name = 'mailmerge'));
 insert into t select 'a linked shape picture is refused', not public.kr_doc_file_ok((select data from f where name = 'linked picture'));
+insert into t select 'a picture property with an escaped name is refused', not public.kr_doc_file_ok((select data from f where name = 'pib escaped'));
+insert into t select 'a picture property with a split name is refused', not public.kr_doc_file_ok((select data from f where name = 'pib split'));
+insert into t select 'a picture property broken by an empty group is refused', not public.kr_doc_file_ok((select data from f where name = 'pib empty group'));
+insert into t select 'control words that only start like sn and sp are fine', public.kr_doc_file_ok((select data from f where name = 'lookalikes'));
 insert into t select 'a field split by a line break is refused', not public.kr_doc_file_ok('data:application/rtf;base64,' || replace(encode(convert_to(E'{\\rtf1 {\\fi\r\neld{\\*\\fldinst X}}}', 'UTF8'), 'base64'), E'\n', ''));
 insert into t select 'a file with a zero byte is refused', not public.kr_doc_file_ok('data:application/rtf;base64,' || encode(decode('7b5c727466310020', 'hex'), 'base64'));
 insert into t select 'a kept .rtf named .hta is stored as .rtf', public.kr_doc_file_name('soil_report.hta', (select data from f where name = 'safe'), 'lab-report') = 'soil_report.rtf';

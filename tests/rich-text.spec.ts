@@ -59,6 +59,8 @@ test('an .rtf upload is checked before it is sent, the same way the database che
     '{\\rtf1 {\\field{\\*\\fldinst INCLUDEPICTURE "\\\\\\\\attacker\\\\x" \\\\d}}}', '{\\rtf1 {\\field{\\*\\fldinst LINK Excel "http://x"}}}',
     '{\\rtf1 {\\FIELD{\\*\\FLDINST X}}}', '{\\rtf1 {\\fi\r\neld{\\*\\fld\ninst X}}}',
     '{\\rtf1 {\\*\\mailmerge {\\*\\mmconnectstr x}}}', '{\\rtf1 {\\shp{\\*\\shpinst{\\sp{\\sn pibName}{\\sv \\\\\\\\attacker\\\\x}}}}}',
+    // a picture property name escaped or split (the shape words are refused, not the property name)
+    "{\\rtf1 {\\*\\picprop{\\sp{\\sn \\'70ibName}{\\sv x}}}}", '{\\rtf1 {\\sp{\\sn {\\*\\x}pibName}{\\sv x}}}', '{\\rtf1 {\\sp{\\SN pib{}Name}{\\sv x}}}',
   ]) {
     expect(rtfProblem(bad), bad).toMatch(/a field, a link or an embedded object/);
   }
@@ -72,6 +74,8 @@ test('an .rtf upload is checked before it is sent, the same way the database che
   expect(read('supabase/migrations/20261212000000_rich_text_files.sql')).toContain("public.kr_doc_file_name(p_file_name, file, 'lab-report')");
   // Ordinary words that merely look like the control words are fine.
   expect(rtfProblem('{\\rtf1\\ansi The field was tested, objects noted, template DDE.\\par}')).toBeNull();
+  // Control words that only start the same way (\\snext, \\sprsspbf, \\svb…) are fine.
+  expect(rtfProblem('{\\rtf1 {\\stylesheet{\\s1\\snext0 Normal;}}\\sprsspbf\\fieldsx Text\\par}')).toBeNull();
   const sql = read('supabase/migrations/20261212000000_rich_text_files.sql');
   expect(sql).toContain("alter table public.lab_reports add constraint lab_reports_file_data_check check (public.kr_doc_file_ok(file_data));");
   expect(sql).toContain("alter table public.dealer_licences add constraint dealer_licences_file_data_check check (public.kr_doc_file_ok(file_data));");
