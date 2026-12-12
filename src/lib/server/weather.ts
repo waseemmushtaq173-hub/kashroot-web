@@ -5,6 +5,7 @@
  */
 import 'server-only';
 
+import { FORECAST_LATE_MS, forecastAgeMs } from '@/lib/forecastAge';
 import { keepGood, lastGood } from '@/lib/server/lastGood';
 import type { Place } from '@/lib/server/places';
 
@@ -63,10 +64,14 @@ async function readForecast(place: Place): Promise<Forecast> {
     forecast_days: '7',
   });
   if (key) params.set('apikey', key);
-  const res = await fetch(`${base}/v1/forecast?${params}`, { next: { revalidate: 600 }, signal: AbortSignal.timeout(15_000) });
+  // Always asked again (the route's CDN cache keeps the load low). Next.js's data cache kept serving a forecast from
+  // 6 December for days when its refresh failed, while fetchedAt said "now".
+  const res = await fetch(`${base}/v1/forecast?${params}`, { cache: 'no-store', signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`Open-Meteo answered ${res.status}`);
   const j = await res.json();
   const now = j.current;
+  const late = forecastAgeMs(now?.time, j.utc_offset_seconds);
+  if (late > FORECAST_LATE_MS) throw new Error(`Open-Meteo answered with an old forecast (its "now" is ${Math.round(late / 3600_000)} h old)`);
   const startHour = Math.max(0, (j.hourly.time as string[]).findIndex((t) => t >= now.time.slice(0, 13)));
   return {
     place,

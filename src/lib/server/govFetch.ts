@@ -150,8 +150,12 @@ export async function nodeGet(url: string, headers: Record<string, string>, time
   }
 }
 
-/** `revalidate`: seconds Next.js may keep the answer (0: always ask the site again). */
-export async function govFetch(url: string, headers: Record<string, string>, timeout = 12_000, revalidate = 900): Promise<GovResponse> {
+/**
+ * `revalidate`: seconds Next.js may keep the answer (0, the default: always ask the site again). Prices are not kept in
+ * Next.js's data cache by default: when its refresh fails it quietly keeps serving the old answer for days, so a page
+ * showed last week's rates as today's. The routes' own short CDN cache (Cache-Control) keeps the load low instead.
+ */
+export async function govFetch(url: string, headers: Record<string, string>, timeout = 12_000, revalidate = 0): Promise<GovResponse> {
   const { hostname, port } = new URL(url);
   const host = `${hostname}:${port || 443}`;
   const known = intermediates.get(host);

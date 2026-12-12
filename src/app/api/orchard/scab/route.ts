@@ -31,7 +31,7 @@ export async function GET(request: Request) {
   });
   if (key) params.set('apikey', key);
   try {
-    const res = await fetch(`${base}/v1/forecast?${params}`, { next: { revalidate: 900 }, signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(`${base}/v1/forecast?${params}`, { cache: 'no-store', signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`Open-Meteo answered ${res.status}`);
     const j = await res.json();
     const times = j.hourly.time as string[];
