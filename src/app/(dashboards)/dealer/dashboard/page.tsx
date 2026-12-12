@@ -18,6 +18,7 @@
  * them (Compliance tab); payout details live in payout_accounts. The manifest
  * is read locally (CSV: name,batch,expiry,stock[,manufacturer,type,registration]).
  */
+import { DOC_ACCEPT } from '@/lib/rtf';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -266,7 +267,7 @@ export default function DealerDashboardPage() {
       <input
         ref={licenceInput}
         type="file"
-        accept="application/pdf,image/jpeg,image/png,image/webp"
+        accept={DOC_ACCEPT}
         className="hidden"
         aria-label="Licence document"
         onChange={(e) => {
@@ -372,7 +373,7 @@ export default function DealerDashboardPage() {
 
       {tab === 'compliance' && (
         <Panel theme={theme} title="Licences & registrations" icon={ClipboardCheck}>
-          <p className="text-sm text-slate-600">Send a PDF or a photo of each (up to 2 MB). KashRoot checks it, then it shows as checked here.</p>
+          <p className="text-sm text-slate-600">Send a PDF, a photo or an .rtf document of each (up to 2 MB). KashRoot checks it, then it shows as checked here.</p>
           {licenceError && <p role="alert" className="mt-2 text-sm text-rose-800">{licenceError}</p>}
           {licences === null && !licenceError ? (
             <Skeleton label="Loading your licence files…" rows={2} />

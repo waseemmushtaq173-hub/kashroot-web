@@ -8,6 +8,7 @@
 import { Sparkles } from 'lucide-react';
 
 import { initialsOf } from '@/components/layout/portal/look';
+import { plainText, RichText } from '@/components/portal/RichText';
 import { SpeakButton } from '@/components/voice/VoiceButtons';
 import { isRtl, scriptLang } from '@/lib/client/speech';
 import type { AdvisoryMessage, AdvisoryRequest } from '@/lib/db/advisory';
@@ -45,10 +46,8 @@ export function ChatBubble({ message: m, mine, asExpert, lang }: { message: Advi
           {ai ? '🤖 AI Agronomic Suggestion — verify doses with an agronomist' : expert ? `✅ Verified expert advisory · ${who}` : who}
           <span className={`font-normal ${mine ? 'text-white/70' : 'text-slate-500'}`}>{ago(m.created_at)}</span>
         </p>
-        <p dir={isRtl(scriptLang(text, lang)) ? 'rtl' : undefined} className="mt-1.5 whitespace-pre-wrap text-sm">
-          {text}
-        </p>
-        {!asExpert && m.sender_role !== 'farmer' && <SpeakButton className="mt-3" text={text} speech={speech} lang={ai ? lang : scriptLang(text, lang)} label="Listen" />}
+        <RichText text={text} dir={isRtl(scriptLang(text, lang)) ? 'rtl' : undefined} className="mt-1.5 text-sm" />
+        {!asExpert && m.sender_role !== 'farmer' && <SpeakButton className="mt-3" text={plainText(text)} speech={speech} lang={ai ? lang : scriptLang(text, lang)} label="Listen" />}
       </div>
     </li>
   );

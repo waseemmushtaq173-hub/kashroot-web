@@ -20,7 +20,7 @@ const fn = (name: string) => {
   return SQL.slice(i, SQL.indexOf('revoke all on function', i));
 };
 
-test('the values are kept as typed, trimmed, with blank rows dropped; a file is a PDF or photo of up to 2 MB', () => {
+test('the values are kept as typed, trimmed, with blank rows dropped; a file is a PDF, a photo or an .rtf of up to 2 MB', () => {
   expect(cleanResults([
     { parameter: ' pH ', value: ' 6.2 ', unit: '', rating: 'Neutral ' },
     { parameter: '', value: '', unit: '', rating: '' },
@@ -33,7 +33,10 @@ test('the values are kept as typed, trimmed, with blank rows dropped; a file is 
   expect(fileProblem({ size: 500_000, type: 'application/pdf' })).toBeNull();
   expect(fileProblem({ size: 1_900_000, type: 'image/jpeg' })).toBeNull();
   expect(fileProblem({ size: MAX_FILE_BYTES + 1, type: 'application/pdf' })).toMatch(/larger than 2 MB/);
-  expect(fileProblem({ size: 100, type: 'application/x-msdownload' })).toMatch(/PDF or a photo/);
+  expect(fileProblem({ size: 100, type: 'application/x-msdownload' })).toMatch(/PDF, a photo .* or a Word document saved as Rich Text/);
+  // A Word document saved as .rtf is accepted too, whatever type the phone gives it (checked for safety when read).
+  expect(fileProblem({ size: 30_000, type: '', name: 'report.rtf' })).toBeNull();
+  expect(fileProblem({ size: 30_000, type: 'text/rtf', name: 'report' })).toBeNull();
   // The names offered for a soil report are labels only: no number is ever filled in for the lab.
   expect(USUAL_SOIL_VALUES.every((n) => !/\d/.test(n.replace(/\(.*\)/, '')))).toBe(true);
   expect(totalFee(450, 100)).toBe(550);

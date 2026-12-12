@@ -7,6 +7,7 @@
  * Every call goes through a database function that checks who is asking; the emails the database queues are sent by
  * the server right after an action.
  */
+import { isRtfFile, readRtfAsDataUrl, RTF_MIME } from '@/lib/rtf';
 import { sendQueuedEmails } from '@/lib/client/mailQueue';
 import { dbMessage, supabase } from '@/lib/db/client';
 
@@ -220,10 +221,10 @@ export function cleanResults(rows: ResultRow[]): ResultRow[] {
 }
 
 export const MAX_FILE_BYTES = 2_000_000;
-export const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+export const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', RTF_MIME];
 /** Why a chosen file cannot be uploaded, in words; null when it can. */
-export function fileProblem(file: { size: number; type: string }): string | null {
-  if (!FILE_TYPES.includes(file.type)) return 'Choose a PDF or a photo (JPG, PNG or WebP).';
+export function fileProblem(file: { size: number; type: string; name?: string }): string | null {
+  if (!FILE_TYPES.includes(file.type) && !isRtfFile(file)) return 'Choose a PDF, a photo (JPG, PNG or WebP) or a Word document saved as Rich Text (.rtf).';
   if (file.size > MAX_FILE_BYTES) return 'The file is larger than 2 MB. Save the PDF smaller, or take the photo at a lower quality.';
   return null;
 }
@@ -239,7 +240,9 @@ export function dataUrlToBlob(data: string): Blob {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: m[1] });
 }
+/** A chosen file as a data: address; an .rtf file is checked first (lib/rtf) and always typed application/rtf. */
 export function readFileAsDataUrl(file: File): Promise<string> {
+  if (isRtfFile(file)) return readRtfAsDataUrl(file);
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));
