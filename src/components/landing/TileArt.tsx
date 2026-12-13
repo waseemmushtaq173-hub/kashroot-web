@@ -1,7 +1,7 @@
 /**
  * Hand-drawn pictures for the home page's tiles: small trade objects with soft
- * light and shadow (a rate board, a balance, a shop bag, a shield, a bottle
- * under a lens, a truck), drawn for KashRoot rather than taken from an icon set.
+ * light and shadow (a rate board, a balance, a shop bag, a bottle under a lens,
+ * a shield, a checked truck), drawn for KashRoot rather than taken from an icon set.
  * KashRoot is a trade platform for many goods, so no picture is tied to one crop.
  *
  * Each picture is decorative (aria-hidden); the tile's name says what it is.
@@ -139,23 +139,26 @@ export function TrueScanArt() {
   );
 }
 
-export function TrackArt() {
+export function VehicleArt() {
   return (
     <svg {...SVG}>
       <defs>
-        <linearGradient id="trk-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#60A5FA" /><stop offset="1" stopColor="#1D4ED8" /></linearGradient>
+        <linearGradient id="veh-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#60A5FA" /><stop offset="1" stopColor="#1D4ED8" /></linearGradient>
+        <linearGradient id="veh-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#34D399" /><stop offset="1" stopColor="#047857" /></linearGradient>
       </defs>
       <Ground />
-      <path d="M44 9a8 8 0 0 0-8 8c0 6 8 13 8 13s8-7 8-13a8 8 0 0 0-8-8z" fill="#E11D48" />
-      <circle cx="44" cy="17" r="3" fill="#fff" />
       <rect x="4" y="27" width="32" height="21" rx="2" fill="#E2E8F0" />
-      <Parcel x={7} y={35} w={12} h={11} id="trk-p1" />
-      <Parcel x={21} y={31} w={12} h={15} id="trk-p2" />
-      <path d="M36 32h12l8 9v9H36z" fill="url(#trk-c)" />
+      <Parcel x={7} y={35} w={12} h={11} id="veh-p1" />
+      <Parcel x={21} y={31} w={12} h={15} id="veh-p2" />
+      <path d="M36 32h12l8 9v9H36z" fill="url(#veh-c)" />
       <path d="M40 35h7l5 6H40z" fill="#DBEAFE" />
       <rect x="2" y="47" width="56" height="4" rx="2" fill="#334155" />
+      <rect x="41" y="44.2" width="11" height="3.4" rx="0.8" fill="#FEF3C7" stroke="#B45309" strokeWidth="0.5" />
       <circle cx="14" cy="52" r="5" fill="#1F2937" /><circle cx="14" cy="52" r="2" fill="#CBD5E1" />
       <circle cx="46" cy="52" r="5" fill="#1F2937" /><circle cx="46" cy="52" r="2" fill="#CBD5E1" />
+      {/* The registration checked: a green seal with a tick. */}
+      <circle cx="47" cy="15" r="10" fill="url(#veh-b)" stroke="#fff" strokeWidth="2" />
+      <path d="M42.5 15.2l3 3 6-6.4" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

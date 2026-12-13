@@ -80,8 +80,8 @@ const BRAND = {
   // The forest and gold icon badge on its own ledge (globals.css .kr-icon-badge).
   tile: 'kr-icon-badge',
   // A flat-fronted, bevelled green for chips and tabs; buttons (Btn) use the full tactile .kr-btn-primary.
-  solid: 'bg-gradient-to-b from-forest-mid to-forest text-white ring-1 ring-forest-deep shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_2px_0_#1E1B4B] hover:from-[#5B52D6] hover:to-[#2E2A8C]',
-  soft: 'bg-forest-soft text-forest ring-1 ring-forest-line hover:bg-[#E3E6FA]',
+  solid: 'bg-gradient-to-b from-forest-mid to-forest text-white ring-1 ring-forest-deep shadow-[inset_0_1px_0_rgba(255,255,255,0.24),0_2px_0_rgb(var(--kr-pine-rgb))] hover:brightness-110',
+  soft: 'bg-forest-soft text-forest ring-1 ring-forest-line hover:bg-forest-line/60',
   accent: 'text-forest',
   outline: 'focus-visible:outline-forest',
   leaf: '#C6A45B', // champagne gold

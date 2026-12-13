@@ -18,7 +18,7 @@ export interface ShellLook {
 
 /** Every portal wears the one KashRoot green (see BRAND in components/portal/kit). */
 const FOREST: ShellLook = {
-  ink: '#3730A3',
+  ink: '#7A1838',
   feature: 'bg-gradient-to-br from-forest-mid via-forest to-forest-deep ring-1 ring-champagne/40',
 };
 

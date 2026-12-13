@@ -1,16 +1,17 @@
 /**
- * The home page's top: the season ticket, one search box, six drawn tiles, the live strip and the pay-after-delivery card,
+ * The home page's top: the season ticket, one search box, six drawn tiles and the live strip (only when there is live data),
  * and on a phone a floating bar of quick links at the foot.
  *
  * At every width: the six tiles are whole links 44 px or taller, each name stays inside its tile, the tiles of a row share a
  * top and a height (three across up to 1024 px, six across from there), and nothing scrolls sideways.
- * The search box sends its words to Price Comparison. On a phone the bottom bar is shown and lifts the floating microphone
- * above itself; from 640 px the bar is hidden.
+ * The search box sends its words to Price Comparison. On a phone the bottom bar is shown (Home, Portals, the voice button,
+ * Help, Sign in) and the top bar shows the logo alone; from 640 px the bar is hidden. No floating microphone on this page,
+ * and no link is in two places.
  * KR_BASE_URL says where the site runs.
  */
 import { expect, test } from '@playwright/test';
 
-const TILES = ['Mandi Rates', 'Compare Prices', 'Pay After Delivery', 'Sell Your Goods', 'TrueScan Check', 'Track a Load'];
+const TILES = ['Mandi Rates', 'Compare Prices', 'Sell Your Goods', 'TrueScan Check', 'Pay After Delivery', 'Verify a Vehicle'];
 
 for (const width of [320, 360, 390, 412, 600, 768, 1024, 1280]) {
   test(`the home page's six tiles line up at ${width} px`, async ({ page }) => {
@@ -42,18 +43,21 @@ for (const width of [320, 360, 390, 412, 600, 768, 1024, 1280]) {
     const scrollX = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(scrollX, 'no sideways scroll').toBeLessThanOrEqual(0);
 
+    // Nothing floats over the home page but the phone's bottom bar: no floating microphone at any width.
+    await expect(page.getByRole('button', { name: 'Speak to KashRoot' })).toHaveCount(0);
     const bar = page.locator('[data-bottom-bar]');
     if (width < 640) {
       await expect(bar).toBeVisible();
-      await expect(bar.getByRole('link')).toHaveCount(5);
-      // The floating microphone sits above the bar, never under it.
-      const mic = page.getByRole('button', { name: 'Speak to KashRoot' });
-      if (await mic.isVisible()) {
-        const [m, b] = [(await mic.boundingBox())!, (await bar.boundingBox())!];
-        expect(m.y + m.height, 'the microphone is above the bottom bar').toBeLessThanOrEqual(b.y + 1);
-      }
+      // Home, Portals and Sign in are links; the microphone and Help open panels over the page.
+      await expect(bar.getByRole('link')).toHaveCount(3);
+      await expect(bar.getByRole('button', { name: 'Ask by voice' })).toBeVisible();
+      await expect(bar.getByRole('button', { name: 'Help & support' })).toBeVisible();
+      // The bar has Help and Sign in, so the top bar shows the logo alone.
+      await expect(page.locator('header [data-help-button]')).toBeHidden();
+      await expect(page.locator('header [data-signin-link]')).toBeHidden();
     } else {
       await expect(bar).toBeHidden();
+      await expect(page.locator('header [data-help-button]')).toBeVisible();
     }
   });
 }
@@ -68,10 +72,41 @@ test('the search box sends its words to Price Comparison', async ({ page }) => {
 });
 
 test('the live strip shows no number the database did not give', async ({ page }) => {
-  // The test server's database answers nothing, so the strip falls back to words, not made-up counts.
+  // The test server's database answers nothing, so there is no strip at all, not a strip with made-up counts.
   await page.goto('/', { waitUntil: 'load' });
-  const strip = page.getByRole('link', { name: /See rates/ });
-  await expect(strip).toBeVisible();
-  const text = (await strip.textContent()) ?? '';
-  if (!/posted today|on sale|cold store/.test(text)) expect(text).toContain('Know the price before you load the truck');
+  await expect(page.getByText('Live on KashRoot today')).toHaveCount(0);
 });
+
+for (const width of [390, 1280]) {
+  test(`no link on the home page is in two places at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.route('**/api/supabase/**', (route) => route.fulfill({ json: [] }));
+    await page.goto('/', { waitUntil: 'load' });
+    await page.waitForTimeout(1000);
+    const hrefs = await page.evaluate(() =>
+      [...document.querySelectorAll('header a[href], main a[href], section a[href], [data-bottom-bar] a[href]')]
+        .filter((a) => {
+          const r = a.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(a).visibility !== 'hidden';
+        })
+        .map((a) => a.getAttribute('href')!)
+        // The logo and the bar's Home both lead home: that is what a logo does.
+        .filter((h) => h !== '/'),
+    );
+    const twice = hrefs.filter((h, i) => hrefs.indexOf(h) !== i);
+    expect([...new Set(twice)], 'links that appear twice').toEqual([]);
+  });
+
+  test(`the voice assistant opens from the page's one microphone at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/', { waitUntil: 'load' });
+    const mics = page.getByRole('button', { name: 'Ask by voice' });
+    const shown = await mics.evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).length);
+    expect(shown, 'one microphone on screen').toBe(1);
+    // Tap until the page's scripts are running (a tap before then does nothing), then the assistant opens over the page.
+    await expect(async () => {
+      await mics.filter({ visible: true }).click();
+      await expect(page.getByRole('dialog')).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15000 });
+  });
+}

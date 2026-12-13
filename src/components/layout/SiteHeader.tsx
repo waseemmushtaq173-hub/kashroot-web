@@ -281,6 +281,7 @@ export function SiteHeader({
   onOpenPortals,
   tone = 'dark',
   showRoleSignIn = false,
+  phoneBar = false,
   portal,
 }: {
   hideSignIn?: boolean;
@@ -288,6 +289,11 @@ export function SiteHeader({
   tone?: SiteTone;
   /** Light tone only: show a "Sign in" link in the bar. */
   showRoleSignIn?: boolean;
+  /**
+   * The page has its own bar at the foot of a phone (the home page's HomeBottomBar) with Help, Sign in and the portals:
+   * on a phone this top bar then shows the logo alone, so nothing is in two places. Wider screens keep everything here.
+   */
+  phoneBar?: boolean;
   /** Inside a portal: show only that portal, Home and Sign out — no portal picker. */
   portal?: PortalId | null;
 }) {
@@ -311,11 +317,11 @@ export function SiteHeader({
     <header
       className={
         light
-          ? 'sticky top-0 z-40 bg-[#F4F5FF]/85 backdrop-blur-xl shadow-[0_8px_30px_-12px_rgba(30,27,75,0.3)]'
+          ? 'sticky top-0 z-40 bg-[#FBF7F0]/90 backdrop-blur-xl shadow-[0_10px_30px_-18px_rgba(60,10,30,0.35)]'
           : 'sticky top-0 z-40 border-b border-white/25 bg-kr-bg-surface/75 backdrop-blur-xl supports-[backdrop-filter]:bg-kr-bg-surface/65 shadow-[0_8px_30px_-12px_rgba(7,11,26,0.35)]'
       }
     >
-      {light && <span aria-hidden className="kr-spectrum pointer-events-none absolute inset-x-0 bottom-0 h-[3px]" />}
+      {light && <span aria-hidden className="kr-spectrum pointer-events-none absolute inset-x-0 bottom-0 h-px" />}
       <nav
         className={
           light
@@ -333,12 +339,12 @@ export function SiteHeader({
 
         {/* Produce, supplies and Price Comparison live in their portals and the Portals menu, not here. */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          <HelpButton />
+          <HelpButton className={phoneBar ? 'max-sm:hidden' : ''} listen={phoneBar} />
           {light && showRoleSignIn && !hideSignIn && (
             // Next to Help & support on every screen; on a phone "My portal" keeps it short.
             <Link
               href={shownPortal ? (myPortal ? PORTALS[shownPortal].home : loginHref(shownPortal, PORTALS[shownPortal].home)) : '/login'}
-              className={`${navLink} inline-flex whitespace-nowrap`}
+              className={`${navLink} inline-flex whitespace-nowrap ${phoneBar ? 'max-sm:hidden' : ''}`}
               data-signin-link
             >
               {shownPortal ? (
@@ -354,7 +360,9 @@ export function SiteHeader({
           <div className="hidden md:block">
             <PortalMenu onOpenPortals={onOpenPortals} tone={tone} />
           </div>
-          <MobileMenu showAuth={!hideSignIn} />
+          <div className={phoneBar ? 'max-sm:hidden' : 'contents'}>
+            <MobileMenu showAuth={!hideSignIn} />
+          </div>
         </div>
       </nav>
       <FloatingVoice />
@@ -425,8 +433,8 @@ function PortalHeader({ portal }: { portal: PortalId }) {
     router.replace(loginHref(portal));
   };
   return (
-    <header className="sticky top-0 z-40 bg-[#F4F5FF]/85 shadow-[0_8px_30px_-12px_rgba(30,27,75,0.3)] backdrop-blur-xl">
-      <span aria-hidden className="kr-spectrum pointer-events-none absolute inset-x-0 bottom-0 h-[3px]" />
+    <header className="sticky top-0 z-40 bg-[#FBF7F0]/90 shadow-[0_10px_30px_-18px_rgba(60,10,30,0.35)] backdrop-blur-xl">
+      <span aria-hidden className="kr-spectrum pointer-events-none absolute inset-x-0 bottom-0 h-px" />
       <nav aria-label="Portal" className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/" aria-label="KashRoot home" className="shrink-0 text-slate-900 no-underline hover:no-underline">

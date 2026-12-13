@@ -5,7 +5,8 @@
  *   The portal tiles: two across; in each row the two tiles are the same height; every name is one line, every description is
  *   two lines tall at most (and the same height on every tile), and every button is one line and the same height.
  *   Every icon on those tiles is the same round badge, one size (34 px on a phone) with one glyph size.
- *   TrueScan's check-type buttons are all the same height; the voice assistant is one small card with no example questions.
+ *   TrueScan is a tile on the home page (its checker is on its own page, where its check-type buttons are all the same height);
+ *   the voice assistant opens from the bottom bar with no example questions.
  * Needs a server (KR_BASE_URL says where).
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -99,24 +100,30 @@ for (const width of [320, 360, 390, 412]) {
       }
     });
 
-    test('TrueScan buttons and the voice card are tidy', async ({ page }) => {
+    test('the voice assistant opens tidy from the bar, and TrueScan is a tile here with its buttons tidy on its own page', async ({ page }) => {
       test.setTimeout(90_000);
       await open(page);
 
+      // The voice assistant opens from the bottom bar's microphone: no example questions, nothing cut off.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
+      await page.locator('[data-bottom-bar]').getByRole('button', { name: 'Ask by voice' }).click();
+      const voice = page.getByRole('dialog');
+      await expect(voice).toBeVisible();
+      await expect(voice.getByRole('group', { name: 'Try saying' })).toHaveCount(0);
+      const vb = (await voice.boundingBox())!;
+      expect(vb.x + vb.width).toBeLessThanOrEqual(width);
+      await page.keyboard.press('Escape');
+
+      // TrueScan: a tile on the home page, not a second copy of the checker under it.
+      await expect(page.getByLabel('KashRoot tools').getByRole('link', { name: /TrueScan Check/ })).toBeVisible();
+      await expect(page.locator('#truescan-text')).toHaveCount(0);
+
+      await page.goto('/supplies/tester', { waitUntil: 'load' });
       const checks = page.getByRole('group', { name: 'Check type' }).getByRole('button');
       await expect(checks).toHaveCount(5);
       const heights = await checks.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
       for (const h of heights) expect(near(h, heights[0]), `every check-type button is ${Math.round(heights[0])} px tall (one is ${Math.round(h)})`).toBe(true);
       expect(heights[0]).toBeGreaterThanOrEqual(44);
-
-      // The voice assistant: one small card, no example questions, nothing cut off.
-      const voice = page.locator('[data-voice-panel]').first();
-      await expect(voice.getByRole('group', { name: 'Try saying' })).toHaveCount(0);
-      const vb = (await voice.boundingBox())!;
-      expect(vb.height, 'the voice card is small').toBeLessThanOrEqual(260);
-      expect(vb.x + vb.width).toBeLessThanOrEqual(width);
-
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
     });
   });
 }

@@ -63,7 +63,7 @@ const config: Config = {
         forest: { DEFAULT: 'rgb(var(--kr-forest-rgb) / <alpha-value>)', mid: 'rgb(var(--kr-mid-rgb) / <alpha-value>)', deep: 'rgb(var(--kr-deep-rgb) / <alpha-value>)', pine: 'rgb(var(--kr-pine-rgb) / <alpha-value>)', soft: 'rgb(var(--kr-soft-rgb) / <alpha-value>)', line: 'rgb(var(--kr-line-rgb) / <alpha-value>)' },
         champagne: { DEFAULT: '#C6A45B', soft: '#F6EFDC', deep: '#6B5421' },
         mist: 'rgb(var(--kr-mist-rgb) / <alpha-value>)',
-        ink: { DEFAULT: 'rgb(var(--kr-ink-rgb) / <alpha-value>)', soft: '#5A5A80' },
+        ink: { DEFAULT: 'rgb(var(--kr-ink-rgb) / <alpha-value>)', soft: '#6B5560' },
         // Raw palette scales (accessible as bg-kr-primary-500, etc.)
         'kr-primary':   colors.primary,
         'kr-secondary': colors.secondary,
