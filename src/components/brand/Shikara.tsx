@@ -110,7 +110,7 @@ export function BrandMark({
 
   return (
     <span className={`inline-flex items-center ${fitPhone ? 'gap-2 min-[400px]:gap-2.5' : 'gap-2.5'} ${className}`}>
-      <Emblem className={`${box} shrink-0 drop-shadow-[0_4px_10px_rgba(59,29,15,0.35)]`} />
+      <Emblem className={`${box} shrink-0 drop-shadow-[0_6px_12px_rgba(60,10,30,0.4)]`} />
       <Wordmark className={`${brandSerif.className} ${onDark ? 'text-white' : 'text-kr-text-primary'} ${word} ${compactOnPhone ? 'hidden sm:inline' : ''}`} />
     </span>
   );

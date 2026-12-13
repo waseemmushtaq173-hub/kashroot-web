@@ -1,7 +1,8 @@
 /**
  * The public top bar has no Produce / Supplies / Compare links, and has Help &
  * support next to Sign in (on phones too, down to 320 px; 44 px or more; also
- * in every portal's and every sign-in page's top bar). KashRoot's support
+ * in every portal's and every sign-in page's top bar). On a phone the home page
+ * carries both in its bottom bar instead, side by side, and Help opens the same drawer. KashRoot's support
  * email and official contacts are only on the Help & support page. The
  * footer holds only the brand, © and the social pages. Each portal tab those
  * links used to open is still reached (signed out: that portal's sign-in,
@@ -48,7 +49,8 @@ for (const width of [1280, 390, 360]) {
 
     test('on the home page, Help & support sits next to Sign in', async ({ page }) => {
       await page.goto('/');
-      const bar = page.locator('nav[aria-label="Primary"]');
+      // On a phone the home page carries them in its bottom bar (the top bar shows the logo alone).
+      const bar = page.locator(width < 640 ? '[data-bottom-bar]' : 'nav[aria-label="Primary"]');
       const help = (await bar.locator('[data-help-button]').boundingBox())!;
       const sign = bar.locator('[data-signin-link]');
       await expect(sign).toBeVisible();

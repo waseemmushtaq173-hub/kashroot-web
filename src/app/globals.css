@@ -1,17 +1,18 @@
-/* ── KashRoot palette: royal indigo by default; each portal sets its own hue (PortalShell data-portal). ── */
+/* ── KashRoot palette: premium wine and champagne gold on warm ivory by default (the home page's look);
+      each portal sets its own hue (PortalShell data-portal). ── */
 :root {
-  --kr-forest-rgb: 55 48 163;
-  --kr-deep-rgb: 30 27 75;
-  --kr-mid-rgb: 99 88 224;
-  --kr-soft-rgb: 238 240 255;
-  --kr-line-rgb: 211 216 247;
-  --kr-pine-rgb: 20 18 58;
-  --kr-edge-rgb: 165 173 232;
-  --kr-edge-soft-rgb: 203 208 242;
-  --kr-mist-rgb: 236 235 250;
-  --kr-mist-deep-rgb: 227 226 247;
-  --kr-paper-rgb: 246 247 255;
-  --kr-ink-rgb: 27 27 58;
+  --kr-forest-rgb: 122 24 56;    /* #7A1838 wine: buttons, links, chosen tabs (9.6:1 on white) */
+  --kr-deep-rgb: 74 14 36;       /* #4A0E24 */
+  --kr-mid-rgb: 158 42 78;       /* #9E2A4E */
+  --kr-soft-rgb: 250 241 236;    /* #FAF1EC blush ivory panels */
+  --kr-line-rgb: 236 218 196;    /* #ECDAC4 champagne line */
+  --kr-pine-rgb: 42 15 28;       /* #2A0F1C */
+  --kr-edge-rgb: 214 184 140;    /* #D6B88C gold edge */
+  --kr-edge-soft-rgb: 235 220 196;
+  --kr-mist-rgb: 251 247 240;    /* #FBF7F0 warm ivory page */
+  --kr-mist-deep-rgb: 246 238 226;
+  --kr-paper-rgb: 255 252 247;
+  --kr-ink-rgb: 34 16 26;        /* #22101A */
 }
 :is([data-portal="farmer"],[data-portal="seller"]) {
   --kr-forest-rgb: 190 18 60;
@@ -180,7 +181,7 @@
   --kr-main-bg: rgb(var(--kr-mist-rgb));
   --kr-champagne-gold: #C6A45B;
   --kr-text-primary: rgb(var(--kr-ink-rgb));
-  --kr-text-secondary: #5A5A80;
+  --kr-text-secondary: #6B5560;
   --kr-border: rgb(var(--kr-line-rgb));
   --kr-card-border: rgb(var(--kr-edge-soft-rgb));
   --kr-card-bg: linear-gradient(180deg, #FFFFFF 0%, rgb(var(--kr-paper-rgb)) 100%);
@@ -615,19 +616,16 @@ dialog.kr-drawer[open] { animation: kr-drawer-in 0.22s ease-out; }
   .kr-kpi:nth-child(8n+6) { --kpi-label: #155E75; --kpi-value: #164E63; --kpi-hint: #0E7490; background: linear-gradient(180deg, #ECFEFF 0%, #CFFAFE 100%); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px #67E8F9, 0 3px 0 #0891B2, 0 10px 22px -8px rgba(14, 116, 144, .25); }
   .kr-kpi:nth-child(8n+8) { --kpi-label: #115E59; --kpi-value: #134E4A; --kpi-hint: #0F766E; background: linear-gradient(180deg, #F0FDFA 0%, #CCFBF1 100%); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px #5EEAD4, 0 3px 0 #0D9488, 0 10px 22px -8px rgba(15, 118, 110, .25); }
 
-  /* The forest hero banner at the top of every portal page (portal kit PageHeader). */
+  /* The hero banner at the top of every portal page (portal kit PageHeader): premium, not a rainbow.
+     A champagne gold hairline along the bottom edge, a warm gold glow from the top right and a deeper shade from the
+     bottom left, over the portal's own deep gradient (the site's wine on public pages). */
   .kr-hero {
-    /* A rainbow stripe along the bottom edge, then a glow of every colour of the spectrum from each corner (sized in
-       percent, so a phone's small banner shows all of them, not one corner of a big wash), over the portal's own deep gradient. */
     background:
-      linear-gradient(90deg, #EF4444 0%, #F97316 16%, #FACC15 32%, #22C55E 48%, #06B6D4 64%, #3B82F6 80%, #8B5CF6 92%, #EC4899 100%) bottom / 100% 5px no-repeat,
-      radial-gradient(ellipse 70% 90% at 100% 0%, rgba(244, 114, 182, .62), transparent 70%),
-      radial-gradient(ellipse 70% 90% at 100% 100%, rgba(251, 146, 60, .58), transparent 70%),
-      radial-gradient(ellipse 70% 90% at 0% 100%, rgba(34, 211, 238, .52), transparent 70%),
-      radial-gradient(ellipse 60% 80% at 0% 0%, rgba(74, 222, 128, .34), transparent 70%),
-      radial-gradient(ellipse 50% 70% at 50% 50%, rgba(250, 204, 21, .16), transparent 75%),
-      linear-gradient(135deg, rgb(var(--kr-deep-rgb)) 0%, rgb(var(--kr-forest-rgb)) 62%, rgb(var(--kr-mid-rgb)) 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 14px 30px -12px rgb(var(--kr-deep-rgb) / .55);
+      linear-gradient(90deg, rgba(201, 161, 91, 0) 0%, #C9A15B 18%, #F3DEB0 50%, #C9A15B 82%, rgba(201, 161, 91, 0) 100%) bottom / 100% 2px no-repeat,
+      radial-gradient(ellipse 70% 90% at 100% 0%, rgba(232, 207, 156, .30), transparent 70%),
+      radial-gradient(ellipse 70% 90% at 0% 100%, rgba(0, 0, 0, .28), transparent 70%),
+      linear-gradient(135deg, rgb(var(--kr-pine-rgb)) 0%, rgb(var(--kr-deep-rgb)) 45%, rgb(var(--kr-forest-rgb)) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 0 0 1px rgba(201, 161, 91, .35), 0 24px 44px -22px rgb(var(--kr-pine-rgb) / .7);
     color: #FFFFFF;
   }
 
@@ -786,29 +784,29 @@ dialog.kr-drawer[open] { animation: kr-drawer-in 0.22s ease-out; }
   --error-text: hsl(360, 100%, 34%);
 }
 
-/* ───────── The KashRoot spectrum ─────────
-   Red, orange, gold, green, cyan, blue, violet, pink: the identity of the public pages, so they are not one hue.
-   .kr-spectrum       a thin line (under the header, on a hero)
-   .kr-spectrum-text  a headline filled with it (the light spectrum reads on white at headline size)
-   .kr-spectrum-deep  a banner behind white text (every stop is dark enough for white, 4.9:1 or better) */
+/* ───────── The KashRoot gold line ─────────
+   The premium identity of the public pages (it was a rainbow): champagne gold that fades in at the ends.
+   .kr-spectrum       a thin gold line (under the header, on a hero)
+   .kr-spectrum-text  a headline in wine running into deep gold (both dark enough on white at headline size)
+   .kr-spectrum-deep  a wine banner behind white text (every stop 9:1 or better for white) */
 .kr-spectrum {
-  background-image: linear-gradient(90deg, #E11D48, #EA580C, #EAB308, #22C55E, #06B6D4, #3B82F6, #8B5CF6, #EC4899);
+  background-image: linear-gradient(90deg, rgba(201, 161, 91, 0), #C9A15B 18%, #F3DEB0 50%, #C9A15B 82%, rgba(201, 161, 91, 0));
 }
 .kr-spectrum-text {
-  background-image: linear-gradient(90deg, #E11D48 0%, #EA580C 20%, #CA8A04 38%, #16A34A 56%, #0284C7 76%, #7C3AED 100%);
+  background-image: linear-gradient(90deg, #7A1838 0%, #9E2A4E 45%, #9A7234 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 @supports not (background-clip: text) {
-  .kr-spectrum-text { background: none; color: #7C3AED; }
+  .kr-spectrum-text { background: none; color: #7A1838; }
 }
 .kr-spectrum-deep {
-  background-image: linear-gradient(110deg, #9F1239 0%, #C2410C 20%, #A16207 38%, #15803D 56%, #0369A1 76%, #6D28D9 100%);
+  background-image: linear-gradient(110deg, #22101A 0%, #4A0E24 55%, #7A1838 100%);
 }
 
-/* ───────── A soft wash of the spectrum behind every portal page and tool ─────────
-   Rose, gold, cyan and violet glows high on the page, faint enough that the white cards and their text keep their contrast. */
+/* ───────── A soft wash behind every portal page and tool ─────────
+   Champagne gold and wine glows high on the page, faint enough that the white cards and their text keep their contrast. */
 [data-kr-shell]::before {
   content: '';
   position: absolute;
@@ -817,10 +815,9 @@ dialog.kr-drawer[open] { animation: kr-drawer-in 0.22s ease-out; }
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(34rem 22rem at 6% -4%, rgba(244, 63, 94, .13), transparent 66%),
-    radial-gradient(36rem 24rem at 94% 0%, rgba(251, 191, 36, .17), transparent 66%),
-    radial-gradient(34rem 22rem at 56% 30%, rgba(34, 211, 238, .12), transparent 66%),
-    radial-gradient(30rem 20rem at 0% 44%, rgba(167, 139, 250, .14), transparent 66%);
+    radial-gradient(34rem 22rem at 6% -4%, rgba(201, 161, 91, .18), transparent 66%),
+    radial-gradient(36rem 24rem at 94% 0%, rgb(var(--kr-forest-rgb) / .08), transparent 66%),
+    radial-gradient(30rem 20rem at 0% 44%, rgba(201, 161, 91, .10), transparent 66%);
 }
 
 /* ───────── The sidebar menu: one colour of the spectrum for each entry's icon ─────────

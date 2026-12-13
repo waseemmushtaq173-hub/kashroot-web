@@ -77,9 +77,9 @@ test.describe('on a phone, the page opens on the tool, not on a paragraph', () =
       // Ending above 700px leaves room for the "I am human" box (about 80px) and still keeps the button on an 800px screen.
       expect(info.bottom, `${id}: the sign-in button ends inside the first screen`).toBeLessThan(700);
     }
-    // One colour per portal, none of them the shared indigo the site's push-button rule paints on every submit button.
+    // One colour per portal, none of them the shared wine the site's push-button rule paints on every submit button.
     expect(new Set(Object.values(colours)).size, JSON.stringify(colours)).toBe(Object.keys(colours).length);
-    expect(Object.values(colours)).not.toContain('rgb(99, 88, 224)');
+    expect(Object.values(colours)).not.toContain('rgb(158, 42, 78)');
   });
 
   test('register: on the narrowest common phone (360 px) the chosen tick never sits on the role name and the hint stays short', async ({ page }) => {
@@ -106,11 +106,13 @@ test.describe('on a phone, the page opens on the tool, not on a paragraph', () =
     }
   });
 
-  test('the voice assistant is one small card on a phone: a heading, one row of languages, one row to ask in, no example questions', async ({ page }) => {
+  test('the voice assistant is one small sheet on a phone: a heading, one row of languages, one row to ask in, no example questions', async ({ page }) => {
     await page.route('**/api/supabase/**', (route) => route.fulfill({ json: [] }));
     await page.goto('/', { waitUntil: 'load' });
     await page.waitForTimeout(2000);
-    const panel = page.locator('[data-voice-panel]').first();
+    // The home page's one microphone is in the middle of the bottom bar; it opens the assistant as a sheet.
+    await page.locator('[data-bottom-bar]').getByRole('button', { name: 'Ask by voice' }).click();
+    const panel = page.getByRole('dialog');
     await expect(panel).toBeVisible();
     const m = await panel.evaluate((el) => {
       const rect = (e: Element) => e.getBoundingClientRect();

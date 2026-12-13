@@ -6,8 +6,10 @@
  * one big button at the bottom right, clear of the phone's home bar, that
  * opens the voice assistant over the page. On public pages it starts
  * listening; in a portal it first shows and reads aloud the guide to the page
- * and tab the person is on (PageGuide), then answers questions. On the home
- * page it steps aside while the assistant's own panel is on screen.
+ * and tab the person is on (PageGuide), then answers questions. The home page
+ * shows no floating button: it has its own microphone (in the search box on a
+ * wide screen, in the middle of the bar at the foot on a phone), which opens
+ * this same panel (window event `kr:voice-open`), so nothing floats over it.
  *
  * Rendered by the public SiteHeader and by PortalShell; drawn into <body>, because the header's
  * frosted glass would otherwise hold the "fixed" button inside the header.
@@ -58,25 +60,29 @@ export function FloatingVoice() {
   const zoom = scale < 0.95 ? 1 / scale : 1;
   const phone = zoom > 1;
   const [open, setOpen] = useState(false);
-  const [panelShown, setPanelShown] = useState(false);
+  // The home page has its own microphone (search box, or the phone's bottom bar) that opens this panel: no second one floats.
+  const ownMic = pathname === '/';
   const button = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const sheet = useRef<HTMLDivElement>(null);
 
-  // The home page's own assistant panel on screen: no second microphone over it.
+  // Another control can open the panel (the home page's microphone): window event `kr:voice-open`.
   useEffect(() => {
     if (!here) return;
-    const panel = document.querySelector('[data-voice-panel]');
-    if (!panel || typeof IntersectionObserver === 'undefined') return;
-    const watch = new IntersectionObserver(([e]) => setPanelShown(e.isIntersecting), { threshold: 0.2 });
-    watch.observe(panel);
-    return () => watch.disconnect();
-  }, [here, pathname]);
+    const onOpen = () => {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setOpen(true);
+    };
+    window.addEventListener('kr:voice-open', onOpen);
+    return () => window.removeEventListener('kr:voice-open', onOpen);
+  }, [here]);
 
-  // Closed again: back to the microphone button.
+  // Closed again: back to what opened it (the microphone button, or the control that asked).
   const wasOpen = useRef(false);
   useEffect(() => {
     if (!open) {
-      if (wasOpen.current) button.current?.focus();
+      if (wasOpen.current) (opener.current ?? button.current)?.focus();
+      opener.current = null;
       wasOpen.current = false;
       return;
     }
@@ -99,7 +105,7 @@ export function FloatingVoice() {
 
   return createPortal(
     <>
-      {!open && !panelShown && (
+      {!open && !ownMic && (
         <button
           ref={button}
           type="button"

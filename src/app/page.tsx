@@ -1,35 +1,39 @@
 /**
- * Landing page, phone-first, laid out like a shopping app's home:
+ * Landing page, phone-first, laid out like a shopping app's home, with every
+ * destination in one place only:
  *
  *   1. a season ticket — this season's photograph inside a trade-ticket shape
- *      (perforated edge, punched notches) with what KashRoot does;
- *   2. one search box (finds goods on Price Comparison), with a camera that
- *      opens TrueScan's label check and a microphone that jumps to the voice
- *      assistant;
- *   3. six drawn tiles (TileArt) for the six things people come to do, and
- *      "All portals" under them;
+ *      (perforated edge, punched notches) with what KashRoot does, and one
+ *      button: create your account;
+ *   2. one search box (finds goods on Price Comparison); from 640 px it also
+ *      holds the voice assistant's microphone;
+ *   3. six drawn tiles (TileArt) for the tools anyone can use without signing
+ *      in, and "All portals" under them on wider screens;
  *   4. a live strip with real counts from the database (shown only when a
  *      count is there — no invented numbers, ever);
- *   5. a dark card on paying only after delivery;
- *   6. below: the voice assistant, TrueScan and every portal;
- *   7. on a phone, a floating bar of quick links at the foot (HomeBottomBar).
+ *   5. every portal (tracking and cold storage are here, not tiles);
+ *   6. on a phone, a floating bar at the foot (HomeBottomBar) with Home,
+ *      Portals, the voice assistant, Help and Sign in — which the top bar then
+ *      leaves out on a phone (SiteHeader phoneBar).
+ *
+ * Nothing floats over the page but that bar: the home page has no floating
+ * microphone (FloatingVoice).
  *
  * KashRoot is a trade platform for many goods, not only crops, so the pictures
- * are of trade (rates, a balance, a bag, a shield, a bottle under a lens, a
- * truck), not of one fruit.
+ * are of trade (rates, a balance, a bag, a bottle under a lens, a shield, a
+ * checked truck), not of one fruit.
  *
  * A server component; the interactive sections are client islands.
  */
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, Camera, LayoutGrid, Mic, Search } from 'lucide-react';
+import { ArrowRight, LayoutGrid, Search } from 'lucide-react';
 
-import { FertilizerChecker } from '@/components/fertilizer/FertilizerChecker';
 import { HomeBottomBar } from '@/components/landing/HomeBottomBar';
 import { PortalGrid } from '@/components/landing/PortalGrid';
-import { CompareArt, EscrowArt, RatesArt, SellArt, TrackArt, TrueScanArt } from '@/components/landing/TileArt';
-import { VoiceConcierge } from '@/components/voice/VoiceConcierge';
+import { CompareArt, EscrowArt, RatesArt, SellArt, TrueScanArt, VehicleArt } from '@/components/landing/TileArt';
+import { VoiceSearchButton } from '@/components/landing/VoiceSearchButton';
 import { SiteFooter, SiteHeader } from '@/components/layout/SiteHeader';
 import { supabase } from '@/lib/supabase';
 import { SEASON_SLIDES, seasonForDate, type SeasonId } from '@/lib/seasons';
@@ -59,14 +63,17 @@ const SEASON_TICKET: Record<SeasonId, { name: string; line: string }> = {
 /** Champagne-gold foil: the premium accent on buttons, badges and step numbers (dark wine text on it clears 7:1). */
 const GOLD = 'bg-gradient-to-b from-[#F6E4BC] via-[#E2C07E] to-[#C9A15B] text-[#2A0F1C] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),inset_0_-1px_0_rgba(120,80,20,0.35)]';
 
-/** The six tiles, in the order people reach for them. `badge` is said only where it is true. */
+/**
+ * The six tiles: the tools anyone can use without signing in, in the order people reach for them. `badge` is said only
+ * where it is true. Tracking and cold storage are portals (in the portal cards below), so they are not tiles too.
+ */
 const TILES = [
   { href: '/mandi-weather', name: 'Mandi Rates', Art: RatesArt, badge: { text: 'Live', dot: true } },
   { href: '/compare-prices', name: 'Compare Prices', Art: CompareArt },
-  { href: '/escrow', name: 'Pay After Delivery', Art: EscrowArt },
   { href: '/compare-prices?tab=sell', name: 'Sell Your Goods', Art: SellArt },
   { href: '/supplies/tester', name: 'TrueScan Check', Art: TrueScanArt, badge: { text: 'Free', dot: false } },
-  { href: '/tracking', name: 'Track a Load', Art: TrackArt },
+  { href: '/escrow', name: 'Pay After Delivery', Art: EscrowArt },
+  { href: '/vehicle', name: 'Verify a Vehicle', Art: VehicleArt },
 ] as const;
 
 /**
@@ -114,7 +121,7 @@ export default async function HomePage() {
       {/* Premium ground: warm ivory with a faint champagne and wine glow at the top, under the header, the ticket and the tiles. */}
       <div className="relative isolate bg-[#FBF7F0]">
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[48rem] bg-[radial-gradient(56rem_24rem_at_10%_0%,rgba(201,161,91,0.22)_0%,transparent_60%),radial-gradient(48rem_22rem_at_100%_12%,rgba(122,24,56,0.10)_0%,transparent_60%),linear-gradient(#F6EEE2,#FBF7F0)]" />
-        <SiteHeader tone="light" showRoleSignIn />
+        <SiteHeader tone="light" showRoleSignIn phoneBar />
 
         <main id="main-content" className="mx-auto max-w-6xl px-4 pb-8 pt-3 sm:px-6 sm:pt-5 lg:px-8">
           {/* 1. The season ticket: a photograph in a trade ticket, notched at the perforation. */}
@@ -133,8 +140,8 @@ export default async function HomePage() {
                   </h1>
                   <p className="mt-2.5 max-w-md text-sm leading-relaxed text-white/80 sm:text-base">{ticket.line}</p>
                 </div>
-                <Link href="/compare-prices" className={`inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full px-5 text-sm font-semibold tracking-wide no-underline transition hover:brightness-105 hover:no-underline ${GOLD}`}>
-                  Start trading <ArrowRight className="h-4 w-4" aria-hidden />
+                <Link href="/register" className={`inline-flex min-h-11 w-fit items-center gap-1.5 rounded-full px-5 text-sm font-semibold tracking-wide no-underline transition hover:brightness-105 hover:no-underline ${GOLD}`}>
+                  Create your account <ArrowRight className="h-4 w-4" aria-hidden />
                 </Link>
               </div>
               {/* The ticket's tear line: a dashed edge and two punched notches. */}
@@ -153,13 +160,9 @@ export default async function HomePage() {
             <Search className="h-5 w-5 shrink-0 text-[#7A1838]" aria-hidden />
             <label htmlFor="home-search" className="sr-only">Search goods and compare prices</label>
             <input id="home-search" name="q" type="search" enterKeyHint="search" placeholder="Search any goods" className="h-full min-w-0 flex-1 border-0 bg-transparent px-2 text-base text-[#22101A] shadow-none outline-none placeholder:text-slate-500 focus:border-0 focus:shadow-none focus:outline-none focus:ring-0" />
-            <span aria-hidden className="h-7 w-px bg-[#C9A15B]/35" />
-            <Link href="/supplies/tester" aria-label="Check a product label with TrueScan" title="Check a label" className="grid h-11 w-11 place-items-center rounded-xl text-[#7A1838] hover:bg-[#F6EEE2]">
-              <Camera className="h-5 w-5" aria-hidden />
-            </Link>
-            <Link href="#voice-assistant" aria-label="Ask by voice" title="Ask by voice" className="grid h-11 w-11 place-items-center rounded-xl text-[#7A1838] hover:bg-[#F6EEE2]">
-              <Mic className="h-5 w-5" aria-hidden />
-            </Link>
+            {/* The microphone: here from 640 px; a phone has it in the middle of the bottom bar. */}
+            <span aria-hidden className="hidden h-7 w-px bg-[#C9A15B]/35 sm:block" />
+            <VoiceSearchButton className="hidden h-11 w-11 cursor-pointer place-items-center rounded-xl text-[#7A1838] hover:bg-[#F6EEE2] sm:grid" />
           </form>
 
           {/* 3. Six drawn tiles: three across on a phone, six across on a wide screen. */}
@@ -183,45 +186,26 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
-          <Link href="#portals-heading" className="mx-auto mt-4 flex min-h-11 w-fit items-center gap-2 rounded-full px-4 text-[15px] font-semibold tracking-wide text-[#22101A] no-underline hover:bg-white/70 hover:no-underline">
+          {/* On a phone the bottom bar has Portals, so this link is for wider screens only. */}
+          <Link href="#portals-heading" className="mx-auto mt-4 hidden min-h-11 w-fit items-center gap-2 rounded-full px-4 text-[15px] font-semibold tracking-wide text-[#22101A] no-underline hover:bg-white/70 hover:no-underline sm:flex">
             <LayoutGrid className="h-[18px] w-[18px] text-[#B08440]" aria-hidden /> All portals
           </Link>
 
-          {/* 4. The live strip: real counts, only those the database answered with. */}
-          <Link href="/mandi-weather" className="mt-4 flex min-h-16 items-center gap-3 rounded-2xl bg-white/80 px-4 py-3 text-[#0E3B2C] no-underline shadow-[0_12px_26px_-20px_rgba(14,59,44,0.6)] ring-1 ring-[#C9A15B]/35 backdrop-blur hover:no-underline">
-            <span aria-hidden className="flex h-8 items-end gap-[3px]">
-              <span className="w-1.5 rounded-sm bg-emerald-500" style={{ height: '40%' }} />
-              <span className="w-1.5 rounded-sm bg-emerald-600" style={{ height: '65%' }} />
-              <span className="w-1.5 rounded-sm bg-emerald-700" style={{ height: '100%' }} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold leading-tight">{live.length ? 'Live on KashRoot today' : 'Today’s mandi rates'}</span>
-              <span className="block text-[13px] leading-snug text-[#2E6150]">{live.length ? live.join(' · ') : 'Know the price before you load the truck'}</span>
-            </span>
-            <span className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[#0E3B2C] px-3.5 text-[13px] font-semibold text-[#F3DEB0]">
-              See rates <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-            </span>
-          </Link>
-
-          {/* 5. The dark card: paying only after delivery, in three steps. */}
-          <section aria-labelledby="escrow-card" className="relative mt-6 overflow-hidden rounded-[1.75rem] bg-[#180E1E] p-5 text-white shadow-[0_30px_60px_-28px_rgba(24,14,30,0.9)] ring-1 ring-[#C9A15B]/40 sm:p-8">
-            <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[#7A1838]/50 blur-3xl" />
-            <div aria-hidden className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-[#C9A15B]/20 blur-3xl" />
-            <div aria-hidden className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#E8CF9C] to-transparent" />
-            <h2 id="escrow-card" className="font-display relative text-center text-[1.6rem] font-semibold leading-tight tracking-tight sm:text-4xl">Pay only after it arrives</h2>
-            <p className="relative mx-auto mt-1.5 max-w-md text-center text-sm text-white/80 sm:text-base">Order from any seller on KashRoot. Check the goods first, then pay the seller directly by UPI.</p>
-            <ol className="relative mt-5 grid grid-cols-3 gap-2 sm:gap-4">
-              {['Order', 'Check the goods', 'Pay by UPI'].map((step, i) => (
-                <li key={step} className="flex flex-col items-center gap-2 rounded-2xl bg-white/[0.05] px-1.5 py-3 text-center ring-1 ring-[#C9A15B]/25">
-                  <span className={`font-display grid h-9 w-9 place-items-center rounded-full text-base font-semibold ${GOLD}`}>{i + 1}</span>
-                  <span className="text-[13px] font-semibold leading-tight">{step}</span>
-                </li>
-              ))}
-            </ol>
-            <Link href="/escrow" className="relative mx-auto mt-5 flex min-h-12 w-full max-w-sm items-center justify-center gap-1.5 rounded-2xl border border-[#C9A15B]/70 bg-[#C9A15B]/10 text-[15px] font-semibold tracking-wide text-[#F3DEB0] no-underline transition hover:bg-[#C9A15B]/20 hover:no-underline">
-              How paying after delivery works <ArrowRight className="h-4 w-4" aria-hidden />
-            </Link>
-          </section>
+          {/* 4. The live strip: real counts only, those the database answered with. Words, not a link (the tiles above are the
+              way in), and no strip at all when there is nothing to count. */}
+          {live.length > 0 && (
+            <p className="mt-4 flex min-h-16 items-center gap-3 rounded-2xl bg-white/80 px-4 py-3 text-[#0E3B2C] shadow-[0_12px_26px_-20px_rgba(14,59,44,0.6)] ring-1 ring-[#C9A15B]/35 backdrop-blur">
+              <span aria-hidden className="flex h-8 items-end gap-[3px]">
+                <span className="w-1.5 rounded-sm bg-emerald-500" style={{ height: '40%' }} />
+                <span className="w-1.5 rounded-sm bg-emerald-600" style={{ height: '65%' }} />
+                <span className="w-1.5 rounded-sm bg-emerald-700" style={{ height: '100%' }} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-bold leading-tight">Live on KashRoot today</span>
+                <span className="block text-[13px] leading-snug text-[#2E6150]">{live.join(' · ')}</span>
+              </span>
+            </p>
+          )}
         </main>
       </div>
 
@@ -233,21 +217,6 @@ export default async function HomePage() {
           style={{ backgroundImage: 'radial-gradient(38rem 24rem at 0% 10%, rgba(201,161,91,0.14), transparent 60%), radial-gradient(38rem 24rem at 100% 45%, rgba(122,24,56,0.07), transparent 60%), radial-gradient(40rem 26rem at 0% 85%, rgba(201,161,91,0.12), transparent 60%)' }}
         />
         <div className="mx-auto max-w-7xl space-y-8 px-4 pb-12 pt-6 sm:px-6 lg:px-8">
-          <section id="voice-assistant" aria-label="Voice assistant" data-portal="kissan" className="scroll-mt-24">
-            <VoiceConcierge />
-          </section>
-
-          <section aria-labelledby="fertilizer-heading" data-portal="expert" className="grid gap-6 lg:grid-cols-[1fr_1.6fr] lg:items-start">
-            <div className="pt-2 lg:sticky lg:top-24">
-              <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.3em] text-[#9A7234]"><span aria-hidden className="h-px w-6 bg-gradient-to-r from-transparent to-[#C9A15B]" />Fertilisers and pesticides</p>
-              <h2 id="fertilizer-heading" className="font-display mt-3 text-2xl font-semibold tracking-tight text-ink">KashRoot TrueScan — is it genuine?</h2>
-              <Link href="/supplies/tester" className="kr-btn-secondary mt-4 min-h-11 gap-1.5 no-underline hover:no-underline">
-                Open TrueScan <ArrowRight className="h-4 w-4" aria-hidden />
-              </Link>
-            </div>
-            <FertilizerChecker />
-          </section>
-
           <section aria-labelledby="portals-heading" className="scroll-mt-24">
             {/* The same wine and champagne gold as the season ticket and the pay-after-delivery card. */}
             <div className="relative isolate mb-4 overflow-hidden rounded-[1.75rem] bg-[#22101A] p-5 text-white shadow-[0_30px_60px_-28px_rgba(60,10,30,0.8)] ring-1 ring-[#C9A15B]/40 sm:p-6">

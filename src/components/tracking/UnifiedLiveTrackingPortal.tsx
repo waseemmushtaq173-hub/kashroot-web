@@ -683,7 +683,7 @@ export default function UnifiedLiveTrackingPortal() {
   const badgeStyle = STATUS_BADGE_MAP[currentStatusKey] || STATUS_BADGE_MAP.TRACKING_STOPPED;
 
   return (
-    <div data-kr-shell="standalone" data-portal="tracking" className="kr-light min-h-screen">
+    <div data-kr-shell="standalone" className="kr-light min-h-screen">
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6">
       {/* Header banner and tab switch */}
       <div className="kr-hero rounded-3xl p-6">

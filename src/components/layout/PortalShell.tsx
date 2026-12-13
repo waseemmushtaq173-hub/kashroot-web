@@ -261,7 +261,9 @@ export function PortalShell({
 
   if (standalone) {
     return (
-      <div data-kr-shell="standalone" data-portal={themeId} className={`kr-light relative isolate min-h-screen text-ink ${theme.canvas}`}>
+      // A public page (mandi rates, escrow, TrueScan …) wears the site's own wine and champagne gold, not a portal's hue:
+      // no data-portal, so the :root palette applies.
+      <div data-kr-shell="standalone" className={`kr-light relative isolate min-h-screen text-ink ${theme.canvas}`}>
         <KashmirBackdrop ink={look.ink} leaf={theme.leaf} />
         <SiteHeader tone="light" />
         <main id="main-content" className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
