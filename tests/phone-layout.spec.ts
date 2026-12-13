@@ -1,6 +1,6 @@
 /**
  * A phone gets the page at its own width, not a desktop page shrunk to fit: text is the size it is written, nothing is zoomed,
- * and the home page's three tool cards and the portal cards are small tiles (the three side by side, the portals two across).
+ * and the home page's six tool tiles and the portal cards are small tiles (the six three across, the portals two across).
  * A browser test: needs a server started with KR_TEST_PAGES=1 (KR_BASE_URL says where).
  */
 import { readFileSync } from 'node:fs';
@@ -18,27 +18,22 @@ test('the page is laid out at the phone\'s own width, not 800 px wide', () => {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 
-  test('the home page: the three cards sit side by side as small square tiles, with text a phone can read', async ({ page }) => {
+  test('the home page: the six tiles sit three across with text a phone can read', async ({ page }) => {
     await page.goto('/', { waitUntil: 'load' });
     expect(await page.evaluate(() => ({ w: innerWidth, scale: visualViewport?.scale }))).toEqual({ w: 390, scale: 1 });
-    const tools = page.getByLabel('KashRoot tools').locator('article');
-    await expect(tools).toHaveCount(3);
-    const boxes = await tools.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width }; }));
-    // One row: the same top, left to right, each about a third of the screen.
-    expect(Math.max(...boxes.map((b) => b.y)) - Math.min(...boxes.map((b) => b.y))).toBeLessThan(3);
+    const tiles = page.getByLabel('KashRoot tools').locator('> li > a');
+    await expect(tiles).toHaveCount(6);
+    const boxes = await tiles.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width }; }));
+    // Two rows of three, left to right, each about a third of the screen.
+    expect(Math.abs(boxes[0].y - boxes[2].y)).toBeLessThan(3);
+    expect(boxes[3].y).toBeGreaterThan(boxes[0].y + 40);
     expect(boxes[0].x).toBeLessThan(boxes[1].x);
     expect(boxes[1].x).toBeLessThan(boxes[2].x);
     for (const b of boxes) expect(b.w).toBeLessThan(135);
-    // Small, but readable without zooming: no text under 11 px, titles about 13 px.
-    const sizes = await tools.evaluateAll((els) => els.flatMap((e) => [...e.querySelectorAll('h2, a')].map((n) => ({ tag: n.tagName, px: parseFloat(getComputedStyle(n).fontSize) }))));
-    for (const s of sizes) expect(s.px, `${s.tag} text size`).toBeGreaterThanOrEqual(11);
-    expect(sizes.filter((s) => s.tag === 'H2').every((s) => s.px <= 14)).toBe(true);
-    // The long text and the tag are left out of the small tile; the name and the button stay.
-    await expect(tools.first().locator('p')).toBeHidden();
-    await expect(tools.first().getByRole('heading', { name: 'Pay After Delivery' })).toBeVisible();
-    // The tile itself opens the tool; the second action is a chip under it.
-    await expect(tools.first().getByRole('link', { name: 'How escrow payment works' })).toBeVisible();
-    await expect(page.getByLabel('KashRoot tools').getByRole('link', { name: 'Buy produce' })).toBeVisible();
+    // Small, but readable without zooming: no tile text under 11 px.
+    const sizes = await tiles.evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e.querySelector('span.line-clamp-2') as Element).fontSize)));
+    for (const px of sizes) expect(px).toBeGreaterThanOrEqual(11);
+    await expect(tiles.first()).toHaveAccessibleName(/Mandi Rates/);
     // Nothing runs off the screen sideways.
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   });
@@ -67,13 +62,11 @@ test.describe('on a phone', () => {
 test.describe('on a large screen', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test('the three cards keep their full text, side by side', async ({ page }) => {
+  test('the six tiles sit in one row', async ({ page }) => {
     await page.goto('/', { waitUntil: 'load' });
-    const tools = page.getByLabel('KashRoot tools').locator('article');
-    await expect(tools).toHaveCount(3);
-    await expect(tools.first().locator('p')).toBeVisible();
-    await expect(tools.first().getByRole('link', { name: 'How escrow payment works' })).toBeVisible();
-    const ys = await tools.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().y));
+    const tiles = page.getByLabel('KashRoot tools').locator('> li > a');
+    await expect(tiles).toHaveCount(6);
+    const ys = await tiles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().y));
     expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(3);
   });
 });
