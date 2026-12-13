@@ -103,7 +103,10 @@ for (const width of [390, 1280]) {
     const mics = page.getByRole('button', { name: 'Ask by voice' });
     const shown = await mics.evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().width > 0).length);
     expect(shown, 'one microphone on screen').toBe(1);
-    await mics.filter({ visible: true }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
+    // Tap until the page's scripts are running (a tap before then does nothing), then the assistant opens over the page.
+    await expect(async () => {
+      await mics.filter({ visible: true }).click();
+      await expect(page.getByRole('dialog')).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15000 });
   });
 }

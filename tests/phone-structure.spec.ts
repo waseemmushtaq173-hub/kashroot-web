@@ -114,6 +114,8 @@ test.describe('on a phone, the page opens on the tool, not on a paragraph', () =
     await page.locator('[data-bottom-bar]').getByRole('button', { name: 'Ask by voice' }).click();
     const panel = page.getByRole('dialog');
     await expect(panel).toBeVisible();
+    // The assistant loads when tapped: measure once its microphone is in the sheet.
+    await expect(panel.getByRole('button', { name: /Speak your question|Stop listening/ })).toBeVisible({ timeout: 15000 });
     const m = await panel.evaluate((el) => {
       const rect = (e: Element) => e.getBoundingClientRect();
       const langs = [...el.querySelectorAll('[role="group"][aria-label="Language"] button')].map((b) => rect(b));
