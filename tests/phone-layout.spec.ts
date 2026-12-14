@@ -1,6 +1,6 @@
 /**
  * A phone gets the page at its own width, not a desktop page shrunk to fit: text is the size it is written, nothing is zoomed,
- * and the home page's six tool tiles and the portal cards are small tiles (the six three across, the portals two across).
+ * and the home page's six tool tiles and the portals are small tiles (the six three across, the portals four across).
  * A browser test: needs a server started with KR_TEST_PAGES=1 (KR_BASE_URL says where).
  */
 import { readFileSync } from 'node:fs';
@@ -38,17 +38,18 @@ test.describe('on a phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   });
 
-  test('the portal cards are two across, not one big card per row', async ({ page }) => {
+  test('the portals are small boxes, four across, each a logo and a name', async ({ page }) => {
     await page.goto('/', { waitUntil: 'load' });
-    const grid = page.locator('#portals-heading').locator('xpath=ancestor::section[1]').locator('ul').first();
+    const grid = page.getByRole('list', { name: 'KashRoot portals' });
     await grid.scrollIntoViewIfNeeded();
-    const tiles = grid.locator('> li');
+    const tiles = grid.locator('> li > a');
     expect(await tiles.count()).toBeGreaterThanOrEqual(8);
-    const boxes = await tiles.evaluateAll((els) => els.slice(0, 4).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width }; }));
-    // Two to a row: the first two share a top, the third starts the next row.
-    expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThan(3);
-    expect(boxes[2].y).toBeGreaterThan(boxes[0].y + 40);
-    for (const b of boxes) expect(b.w).toBeLessThan(200);
+    const boxes = await tiles.evaluateAll((els) => els.slice(0, 5).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, w: r.width }; }));
+    // Four to a row: the first four share a top, the fifth starts the next row.
+    for (const b of boxes.slice(1, 4)) expect(Math.abs(b.y - boxes[0].y)).toBeLessThan(3);
+    expect(boxes[4].y).toBeGreaterThan(boxes[0].y + 40);
+    for (const b of boxes) expect(b.w).toBeLessThan(100);
+    await expect(tiles.first()).toHaveAccessibleName(/^Farmer/);
   });
 
   test('other pages fit the phone without sideways scrolling', async ({ page }) => {

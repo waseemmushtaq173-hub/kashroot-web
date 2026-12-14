@@ -2,16 +2,19 @@
  * Landing page, phone-first, laid out like a shopping app's home, with every
  * destination in one place only:
  *
- *   1. a season ticket — this season's photograph inside a trade-ticket shape
- *      (perforated edge, punched notches) with what KashRoot does, and one
- *      button: create your account;
+ *   1. a season ticket — the valley's season photographs, crossfading with a
+ *      slow zoom (TicketPhotos, opening on this season's), inside a
+ *      trade-ticket shape (perforated edge, punched notches) with what
+ *      KashRoot does, and one button: create your account;
  *   2. one search box (finds goods on Price Comparison); from 640 px it also
  *      holds the voice assistant's microphone;
  *   3. six drawn tiles (TileArt) for the tools anyone can use without signing
  *      in, and "All portals" under them on wider screens;
  *   4. a live strip with real counts from the database (shown only when a
  *      count is there — no invented numbers, ever);
- *   5. every portal (tracking and cold storage are here, not tiles);
+ *   5. every portal as a small box with its logo and name (PortalGrid), in the
+ *      same wine and gold as the rest of the page (tracking and cold storage
+ *      are here, not tiles);
  *   6. on a phone, a floating bar at the foot (HomeBottomBar) with Home,
  *      Portals, the voice assistant, Help and Sign in — which the top bar then
  *      leaves out on a phone (SiteHeader phoneBar).
@@ -26,17 +29,17 @@
  * A server component; the interactive sections are client islands.
  */
 import type { Metadata } from 'next';
-import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, LayoutGrid, Search } from 'lucide-react';
 
 import { HomeBottomBar } from '@/components/landing/HomeBottomBar';
 import { PortalGrid } from '@/components/landing/PortalGrid';
+import { TicketPhotos } from '@/components/landing/TicketPhotos';
 import { CompareArt, EscrowArt, RatesArt, SellArt, TrueScanArt, VehicleArt } from '@/components/landing/TileArt';
 import { VoiceSearchButton } from '@/components/landing/VoiceSearchButton';
 import { SiteFooter, SiteHeader } from '@/components/layout/SiteHeader';
 import { supabase } from '@/lib/supabase';
-import { SEASON_SLIDES, seasonForDate, type SeasonId } from '@/lib/seasons';
+import { seasonForDate, type SeasonId } from '@/lib/seasons';
 import { SITE_URL, SOCIAL_LINKS } from '@/lib/site';
 
 
@@ -109,7 +112,6 @@ export default async function HomePage() {
   const fmt = (n: number) => n.toLocaleString('en-IN');
   const season = seasonForDate(new Date());
   const ticket = SEASON_TICKET[season];
-  const photo = SEASON_SLIDES.find((s) => s.season === season) ?? SEASON_SLIDES[0];
   const live = [
     metrics.rates != null && metrics.rates > 0 ? `${fmt(metrics.rates)} mandi ${metrics.rates === 1 ? 'rate' : 'rates'} posted today` : null,
     metrics.lots != null && metrics.lots > 0 ? `${fmt(metrics.lots)} ${metrics.lots === 1 ? 'lot' : 'lots'} on sale` : null,
@@ -124,10 +126,10 @@ export default async function HomePage() {
         <SiteHeader tone="light" showRoleSignIn phoneBar />
 
         <main id="main-content" className="mx-auto max-w-6xl px-4 pb-8 pt-3 sm:px-6 sm:pt-5 lg:px-8">
-          {/* 1. The season ticket: a photograph in a trade ticket, notched at the perforation. */}
+          {/* 1. The season ticket: the season photographs, moving, in a trade ticket notched at the perforation. */}
           <section aria-labelledby="home-title" className="relative">
             <div className="relative overflow-hidden rounded-[1.75rem] bg-[#22101A] shadow-[0_1px_0_rgba(255,255,255,0.08)_inset,0_30px_60px_-28px_rgba(60,10,30,0.75),0_10px_20px_-12px_rgba(60,10,30,0.45)] ring-1 ring-[#C9A15B]/45">
-              <Image src={photo.image} alt="" fill priority sizes="(max-width: 1152px) 100vw, 1152px" className="object-cover opacity-80" style={{ objectPosition: photo.focus }} />
+              <TicketPhotos season={season} />
               <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-[#22101A]/95 via-[#22101A]/75 to-[#22101A]/15" />
               <div className="relative grid gap-4 p-5 sm:grid-cols-[1fr_auto] sm:items-end sm:p-8">
                 <div className="max-w-xl">
@@ -218,13 +220,16 @@ export default async function HomePage() {
         />
         <div className="mx-auto max-w-7xl space-y-8 px-4 pb-12 pt-6 sm:px-6 lg:px-8">
           <section aria-labelledby="portals-heading" className="scroll-mt-24">
-            {/* The same wine and champagne gold as the season ticket and the pay-after-delivery card. */}
-            <div className="relative isolate mb-4 overflow-hidden rounded-[1.75rem] bg-[#22101A] p-5 text-white shadow-[0_30px_60px_-28px_rgba(60,10,30,0.8)] ring-1 ring-[#C9A15B]/40 sm:p-6">
-              <div aria-hidden className="pointer-events-none absolute -right-12 -top-16 -z-10 h-48 w-48 rounded-full bg-[#7A1838]/60 blur-3xl" />
-              <div aria-hidden className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-[#E8CF9C] to-transparent" />
-              <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.3em] text-[#E8CF9C]"><span aria-hidden className="h-px w-6 bg-gradient-to-r from-transparent to-[#E8CF9C]" />Every portal</p>
-              <h2 id="portals-heading" className="font-display mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">One valley, every trade</h2>
-              <p className="mt-1 max-w-xl text-sm text-white/80">Each portal has its own sign-in. Pick yours.</p>
+            {/* A light heading on the same ivory ground as the rest of the page, so the portals are not a separate-looking part. */}
+            <div className="mb-3 flex items-end justify-between gap-3 sm:mb-4">
+              <div>
+                <p className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.3em] text-[#7A5A24]">
+                  <span aria-hidden className="h-px w-6 bg-gradient-to-r from-transparent to-[#C9A15B]" />
+                  Every portal
+                </p>
+                <h2 id="portals-heading" className="font-display mt-1 text-xl font-semibold tracking-tight text-[#22101A] sm:text-2xl">One valley, every trade</h2>
+              </div>
+              <p className="hidden pb-0.5 text-sm text-[#6B5560] sm:block">Each portal has its own sign-in.</p>
             </div>
             <PortalGrid />
           </section>

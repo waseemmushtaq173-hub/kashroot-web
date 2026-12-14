@@ -2,9 +2,8 @@
  * The home page on a phone is a tidy grid: pieces of the same kind are the same size and line up, whatever the length of
  * their words.
  *   The six drawn tool tiles: three across, pictures the same size and at the same height in each row.
- *   The portal tiles: two across; in each row the two tiles are the same height; every name is one line, every description is
- *   two lines tall at most (and the same height on every tile), and every button is one line and the same height.
- *   Every icon on those tiles is the same round badge, one size (34 px on a phone) with one glyph size.
+ *   The portals: small boxes four across (two rows of four), the same height in a row, each a logo and its name only (no
+ *   description, no button); every logo the same size (46 px on a phone) with one glyph size, every name two lines at most.
  *   TrueScan is a tile on the home page (its checker is on its own page, where its check-type buttons are all the same height);
  *   the voice assistant opens from the bottom bar with no example questions.
  * Needs a server (KR_BASE_URL says where).
@@ -25,7 +24,7 @@ for (const width of [320, 360, 390, 412]) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
 
-    test('the tool tiles and the portal tiles line up', async ({ page }) => {
+    test('the tool tiles and the portal boxes line up', async ({ page }) => {
       test.setTimeout(90_000);
       await open(page);
 
@@ -46,58 +45,49 @@ for (const width of [320, 360, 390, 412]) {
         }
       }
 
-      // Every icon on the portal tiles is the same round badge: one size (a little under 40 px on a phone), one glyph size.
-      const icons = await page.evaluate(() =>
-        [...document.querySelectorAll('section[aria-labelledby="portals-heading"] ul .kr-icon-badge')].map((b) => {
-          const r = b.getBoundingClientRect();
-          const g = (b.querySelector('svg') as SVGElement).getBoundingClientRect();
-          return { w: r.width, h: r.height, gw: g.width, round: getComputedStyle(b).borderRadius };
-        }),
-      );
-      expect(icons.length, 'the portal icons').toBeGreaterThanOrEqual(8);
-      for (const i of icons) {
-        expect(near(i.w, icons[0].w, 0.5) && near(i.h, icons[0].h, 0.5), `every icon ${Math.round(icons[0].w)} px (one is ${Math.round(i.w)}×${Math.round(i.h)})`).toBe(true);
-        expect(near(i.gw, icons[0].gw, 0.5), 'every glyph the same size').toBe(true);
-        expect(i.round, 'round').toBe('9999px');
-      }
-      expect(icons[0].w).toBeGreaterThanOrEqual(32);
-      expect(icons[0].w).toBeLessThanOrEqual(36);
-
-      const grid = page.locator('#portals-heading').locator('xpath=ancestor::section[1]').locator('ul').first();
+      // The portals: small boxes, four across (two rows of four), each a logo and a name, nothing more.
+      const grid = page.getByRole('list', { name: 'KashRoot portals' });
       await grid.scrollIntoViewIfNeeded();
-      const cards = await grid.locator('> li').evaluateAll((lis) =>
-        lis.map((li) => {
-          const a = li.querySelector('a') as HTMLElement;
+      const boxes = await grid.locator('> li > a').evaluateAll((links) =>
+        links.map((a) => {
           const r = a.getBoundingClientRect();
-          const [, name, purpose, cta] = [...a.children].filter((c) => getComputedStyle(c).display !== 'none' && (c as HTMLElement).getBoundingClientRect().height > 1) as HTMLElement[];
-          const lh = (el: HTMLElement) => parseFloat(getComputedStyle(el).lineHeight);
+          const logo = (a.querySelector('.kr-app-icon') as HTMLElement).getBoundingClientRect();
+          const glyph = (a.querySelector('.kr-app-icon svg') as SVGElement).getBoundingClientRect();
+          const name = a.querySelector('.line-clamp-2') as HTMLElement;
           return {
-            top: r.top + scrollY,
-            height: r.height,
             name: name.textContent!.trim(),
-            nameLines: name.getBoundingClientRect().height / lh(name),
-            purposeHeight: purpose.getBoundingClientRect().height,
-            purposeLines: purpose.getBoundingClientRect().height / lh(purpose),
-            ctaHeight: cta.getBoundingClientRect().height,
-            ctaText: cta.innerText.trim(),
-            ctaOverflow: cta.scrollWidth - cta.clientWidth,
+            top: r.top + scrollY,
+            width: r.width,
+            height: r.height,
+            logo: { w: logo.width, h: logo.height, top: logo.top + scrollY },
+            glyph: glyph.width,
+            nameLines: name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight),
+            nameInside: name.getBoundingClientRect().right <= r.right + 0.5 && name.getBoundingClientRect().left >= r.left - 0.5,
+            // What shows (the words for screen readers aside).
+            seenText: (() => { const c = a.cloneNode(true) as HTMLElement; c.querySelectorAll('.sr-only').forEach((e) => e.remove()); return c.textContent!.trim(); })(),
           };
         }),
       );
-      expect(cards.length).toBeGreaterThanOrEqual(8);
-      for (let i = 0; i + 1 < cards.length; i += 2) {
-        expect(near(cards[i].top, cards[i + 1].top), `${cards[i].name} and ${cards[i + 1].name} share a row`).toBe(true);
-        expect(near(cards[i].height, cards[i + 1].height), `${cards[i].name} and ${cards[i + 1].name} are the same height`).toBe(true);
+      expect(boxes.length, 'the eight portals').toBeGreaterThanOrEqual(8);
+      for (const row of [boxes.slice(0, 4), boxes.slice(4, 8)]) {
+        for (const b of row) {
+          expect(near(b.top, row[0].top), `${b.name}: in the same row as ${row[0].name}`).toBe(true);
+          expect(near(b.height, row[0].height), `${b.name}: the same height as ${row[0].name}`).toBe(true);
+          expect(near(b.logo.top, row[0].logo.top), `${b.name}: logo at the same height`).toBe(true);
+        }
       }
-      for (const c of cards) {
-        expect(c.nameLines, `${c.name}: the name is one line`).toBeLessThan(1.5);
-        expect(c.purposeLines, `${c.name}: the description is two lines at most`).toBeLessThan(2.5);
-        expect(near(c.purposeHeight, cards[0].purposeHeight), `${c.name}: the description takes the same room as the others`).toBe(true);
-        expect(near(c.ctaHeight, cards[0].ctaHeight), `${c.name} / ${c.ctaText}: the button is the same height as the others`).toBe(true);
-        expect(c.ctaHeight, `${c.name} / ${c.ctaText}: the button is one line, 44 px or taller`).toBeLessThan(56);
-        expect(c.ctaHeight).toBeGreaterThanOrEqual(44);
-        expect(c.ctaOverflow, `${c.name} / ${c.ctaText}: nothing runs past the button`).toBeLessThanOrEqual(0);
+      expect(boxes[4].top, 'four to a row: the fifth starts the second row').toBeGreaterThan(boxes[0].top + 40);
+      for (const b of boxes) {
+        expect(b.width, `${b.name}: a small box`).toBeLessThan(width / 3);
+        expect(b.height, `${b.name}: 44 px or taller to tap`).toBeGreaterThanOrEqual(44);
+        expect(near(b.logo.w, boxes[0].logo.w, 0.5) && near(b.logo.h, boxes[0].logo.h, 0.5), `${b.name}: every logo the same size`).toBe(true);
+        expect(near(b.glyph, boxes[0].glyph, 0.5), `${b.name}: every glyph the same size`).toBe(true);
+        expect(b.nameLines, `${b.name}: two lines at most`).toBeLessThan(2.5);
+        expect(b.nameInside, `${b.name}: the name stays inside its box`).toBe(true);
+        expect(b.seenText, `${b.name}: only the name shows, no description or button`).toBe(b.name);
       }
+      expect(boxes[0].logo.w).toBeGreaterThanOrEqual(40);
+      expect(boxes[0].logo.w).toBeLessThanOrEqual(50);
     });
 
     test('the voice assistant opens tidy from the bar, and TrueScan is a tile here with its buttons tidy on its own page', async ({ page }) => {
