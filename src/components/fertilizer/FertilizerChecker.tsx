@@ -569,7 +569,7 @@ function RegistryForm({ code, setCode, busy, onCheck }: { code: string; setCode:
           spellCheck={false}
           maxLength={120}
           aria-describedby="truescan-hint truescan-lists"
-          placeholder="CIR no. or product name"
+          placeholder="Product or CIR no."
           className={`${INPUT} min-h-14 min-w-0 flex-1 text-lg font-semibold tracking-wide placeholder:text-base placeholder:font-normal placeholder:tracking-normal`}
         />
         <button

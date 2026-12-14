@@ -1,110 +1,54 @@
 'use client';
 
 /**
- * Every portal as a card, from lib/portalCardsConfig: the portal's real
- * purpose, a gold badge word, and its direct action route. All cards wear the
- * one KashRoot look (white tactile card, soft green icon tile, champagne gold
- * accents, forest green button); a portal's own identity is its icon and
- * badge word. Each opens the portal; anyone not signed in to that portal lands
- * on its own sign-in. (Orchard Health and the Season Planner are part of the
- * Farmer portal.) Admin appears only on an admin's own device (see adminDevice).
+ * Every portal as a small box: the portal's logo (a raised, glossy wine app
+ * tile with a gold rim, the same wine and gold as the rest of the home page, so
+ * the portals are not a different-looking part) and its name, nothing else,
+ * like apps on a phone's home screen. Four across on a phone
+ * (two rows), eight across on a wide screen. What a portal is for is still
+ * there for whoever needs it: the box's tooltip and its name for screen readers.
+ * Each box opens the portal; anyone not signed in to that portal lands on its
+ * own sign-in. Admin appears only on an admin's own device (see adminDevice).
  */
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ShieldCheck, type LucideIcon } from 'lucide-react';
 
-import { HOME_GLYPH, HOME_ICON } from '@/components/landing/iconBadge';
-import { Tilt3D } from '@/components/three/Tilt3D';
 import { PORTALS } from '@/lib/auth/roles';
 import { useShowAdmin } from '@/lib/client/adminDevice';
 import { EIGHT_PORTALS_CONFIG } from '@/lib/portalCardsConfig';
 
-/** Each portal card wears its portal's own hue (the same colours it has inside), so the grid is a spectrum, not one indigo. */
-const HUE: Record<string, string> = {
-  farmer: 'farmer',
-  buyer: 'buyer',
-  'kissan-tools': 'kissan',
-  'cold-storage': 'rental',
-  tracking: 'tracking',
-  'agro-dealer': 'dealer',
-  advisory: 'expert',
-  'mandi-helpers': 'trader',
-};
+// The same ivory box, gold hairline and lift as the six tool tiles above it, a size smaller.
+const BOX =
+  'group relative flex h-full min-h-[6.5rem] flex-col items-center justify-start gap-2 rounded-[1.1rem] bg-gradient-to-b from-white to-[#FCF8F1] px-1 pb-2.5 pt-3 text-center text-[#22101A] no-underline shadow-[0_1px_0_#fff_inset,0_2px_4px_-2px_rgba(60,10,30,0.12),0_12px_24px_-18px_rgba(60,10,30,0.4)] ring-1 ring-[#C9A15B]/25 transition duration-300 hover:-translate-y-0.5 hover:no-underline hover:ring-[#C9A15B]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A1838] motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:min-h-[7.5rem] sm:rounded-[1.35rem] sm:pt-4';
+// The tool tiles' title type, a step smaller; two lines of room for every name, so the boxes of a row line up.
+const NAME = 'font-display flex min-h-[2.5em] items-center text-[12px] font-semibold leading-tight tracking-tight sm:text-[15px]';
 
-const CARD =
-  'kr-card kr-card-interactive group relative flex h-full flex-col overflow-hidden rounded-2xl p-3 text-ink sm:min-h-[9rem] sm:rounded-3xl sm:p-4 no-underline hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest';
-// A phone: every tile is built the same way, so the grid lines up: the icon and badge row, a one-line name, a two-line
-// description (always two lines tall, so a short one leaves the same room), and a one-line button at the foot.
-const NAME = 'relative mt-2.5 block truncate text-[15px] font-semibold leading-5 tracking-tight text-ink sm:mt-3 sm:whitespace-normal sm:text-base sm:leading-tight';
-// Not `block`: a block display would undo the clamp (line-clamp needs its own box), and the long text ran to five lines.
-const PURPOSE = 'relative mb-3 mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-ink-soft sm:line-clamp-none sm:min-h-0 sm:text-sm sm:leading-snug';
-// The same round badge as the tool tiles above (iconBadge), in the portal's own colour.
-const ICON = HOME_ICON;
-const BADGE = 'relative rounded-full border border-champagne/60 bg-champagne-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-champagne-deep sm:px-2.5 sm:text-[11px] sm:tracking-[0.14em]';
-// The button inside a card lifts and sinks with the card (the card is the link).
-const CTA = 'kr-btn-primary relative mt-auto min-h-11 w-full justify-between whitespace-nowrap !px-3 !py-1.5 !text-[13px] sm:min-h-11 sm:whitespace-normal sm:!px-5 sm:!py-2.5 sm:!text-sm group-hover:[transform:translateY(-1px)] group-hover:[box-shadow:var(--kr-btn-primary-hover-shadow)] group-active:[transform:translateY(1.5px)] group-active:[box-shadow:var(--kr-btn-primary-active-shadow)] motion-reduce:group-hover:[transform:none] motion-reduce:group-active:[transform:none]';
+function Box({ href, name, about, Icon }: { href: string; name: string; about: string; Icon: LucideIcon }) {
+  return (
+    <li className="min-w-0">
+      <Link href={href} title={about} className={BOX}>
+        <span aria-hidden className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-[#C9A15B]/70 to-transparent" />
+        <span aria-hidden className="kr-app-icon transition-transform group-hover:scale-105 motion-reduce:transition-none">
+          <Icon className="relative h-[22px] w-[22px] sm:h-6 sm:w-6" strokeWidth={2.1} />
+        </span>
+        <span className={NAME}>
+          <span className="line-clamp-2">{name}</span>
+        </span>
+        <span className="sr-only">: {about}</span>
+      </Link>
+    </li>
+  );
+}
 
 export function PortalGrid() {
   // Admin appears only on an admin's own phone or computer (see adminDevice).
   const showAdmin = useShowAdmin();
-  // A phone: two equal tiles across (name, two lines on what it is for, one button) instead of one big card per row.
   return (
-    <ul className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-      {EIGHT_PORTALS_CONFIG.map((card) => {
-        const Icon = card.icon;
-        return (
-          <li key={card.id} data-portal={HUE[card.id]}>
-            <Tilt3D className="rounded-3xl">
-              <Link href={card.href} className={CARD}>
-                <span aria-hidden className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-champagne to-transparent" />
-                <span className="flex items-start justify-between gap-3">
-                  <span className={ICON}>
-                    <Icon className={HOME_GLYPH} strokeWidth={2} aria-hidden />
-                  </span>
-                  <span aria-hidden className={BADGE}>{card.tag}</span>
-                </span>
-                <span className={NAME}>
-                  <span className="sm:hidden">{card.shortName}</span>
-                  <span className="hidden sm:inline">{card.name}</span>
-                </span>
-                <span className={PURPOSE}>{card.purpose}</span>
-                <span className={CTA}>
-                  <span className="sm:hidden">{card.shortAction}</span>
-                  <span className="hidden sm:inline">{card.actionLabel}</span>
-                  <ArrowUpRight className="h-4 w-4 shrink-0 text-champagne transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
-                </span>
-              </Link>
-            </Tilt3D>
-          </li>
-        );
-      })}
-      {showAdmin && <AdminCard />}
+    <ul aria-label="KashRoot portals" className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-8">
+      {EIGHT_PORTALS_CONFIG.map((card) => (
+        <Box key={card.id} href={card.href} name={card.shortName} about={card.purpose} Icon={card.icon} />
+      ))}
+      {showAdmin && <Box href={PORTALS.admin.home} name="Admin" about={PORTALS.admin.tagline} Icon={ShieldCheck} />}
     </ul>
-  );
-}
-
-/** The admin console, only on an admin's own device: same card language. */
-function AdminCard() {
-  const admin = PORTALS.admin;
-  return (
-    <li>
-      <Tilt3D className="rounded-3xl">
-        <Link href={admin.home} className={CARD}>
-          <span aria-hidden className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-champagne to-transparent" />
-          <span className="flex items-start justify-between gap-3">
-            <span className={ICON}>
-              <ArrowUpRight className={`${HOME_GLYPH} rotate-45`} strokeWidth={2} aria-hidden />
-            </span>
-            <span aria-hidden className={BADGE}>Staff</span>
-          </span>
-          <span className={NAME}>{admin.label}</span>
-          <span className={PURPOSE}>{admin.tagline}</span>
-          <span className={CTA}>
-            <span className="sm:hidden">Open</span>
-            <span className="hidden sm:inline">Open Admin Console</span>
-            <ArrowUpRight className="h-4 w-4 shrink-0 text-champagne transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
-          </span>
-        </Link>
-      </Tilt3D>
-    </li>
   );
 }

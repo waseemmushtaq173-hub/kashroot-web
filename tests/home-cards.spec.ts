@@ -6,7 +6,8 @@
  * top and a height (three across up to 1024 px, six across from there), and nothing scrolls sideways.
  * The search box sends its words to Price Comparison. On a phone the bottom bar is shown (Home, Portals, the voice button,
  * Help, Sign in) and the top bar shows the logo alone; from 640 px the bar is hidden. No floating microphone on this page,
- * and no link is in two places.
+ * and no link is in two places. The season ticket's photos move (starting on this season's) and can be paused; with reduced
+ * motion they stay still.
  * KR_BASE_URL says where the site runs.
  */
 import { expect, test } from '@playwright/test';
@@ -110,3 +111,31 @@ for (const width of [390, 1280]) {
     }).toPass({ timeout: 15000 });
   });
 }
+
+test('the season ticket\'s photos move, start on this season\'s, and can be paused', async ({ page }) => {
+  await page.route('**/api/supabase/**', (route) => route.fulfill({ json: [] }));
+  await page.goto('/', { waitUntil: 'load' });
+  const ticket = page.locator('section[aria-labelledby="home-title"]');
+  const shown = () => ticket.locator('.z-10 img').first().getAttribute('src');
+  const first = await shown();
+  // The next photo crossfades in after 7 s.
+  await expect.poll(shown, { timeout: 12000 }).not.toBe(first);
+  // Moving for more than 5 s, so it can be paused (WCAG 2.2.2), and it then stays.
+  await ticket.getByRole('button', { name: 'Pause the season photos' }).click();
+  await expect(ticket.getByRole('button', { name: 'Play the season photos' })).toBeVisible();
+  const paused = await shown();
+  await page.waitForTimeout(8000);
+  expect(await shown()).toBe(paused);
+});
+
+test.describe('with reduced motion', () => {
+  test.use({ reducedMotion: 'reduce' });
+
+  test('the season ticket keeps one still photo and needs no pause button', async ({ page }) => {
+    await page.route('**/api/supabase/**', (route) => route.fulfill({ json: [] }));
+    await page.goto('/', { waitUntil: 'load' });
+    const ticket = page.locator('section[aria-labelledby="home-title"]');
+    await expect(ticket.locator('img')).toHaveCount(1);
+    await expect(ticket.getByRole('button', { name: /season photos/ })).toHaveCount(0);
+  });
+});

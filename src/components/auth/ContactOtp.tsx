@@ -221,7 +221,7 @@ export function ContactOtp({ channel, value, onChange, onVerified, verified, onR
                     setCode('');
                   }
                 }}
-                placeholder={sms ? '10-digit mobile number' : 'you@example.com'}
+                placeholder={sms ? '10-digit mobile' : 'you@example.com'}
                 className={`${INPUT} pl-9 ${accent.ring}`}
               />
             </span>
