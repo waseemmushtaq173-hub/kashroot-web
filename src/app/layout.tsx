@@ -35,19 +35,19 @@ const nastaliq = localFont({
 });
 
 const DESCRIPTION =
-  "KashRoot: live mandi rates, weather, orchard health and pay-after-delivery trade for apple, walnut, saffron and vegetable growers, buyers, sellers and transporters.";
+  "KashRoot: buy and sell anything across Jammu & Kashmir and pay only after delivery. Compare prices, live mandi rates and weather, product checks, verified vehicles, cold storage and delivery tracking.";
 const RECAPTCHA_PRELOAD = !process.env.NEXT_PUBLIC_HCAPTCHA_SITE_KEY?.trim() && Boolean(process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY?.trim());
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: "KashRoot | Orchards, mandi rates & safe agri-trade", template: "%s | KashRoot" },
+  title: { default: "KashRoot | Trade anything, pay when it arrives", template: "%s | KashRoot" },
   description: DESCRIPTION,
   applicationName: "KashRoot",
-  keywords: ["mandi rates", "apple price today", "Agmarknet", "orchard", "cold storage", "farmers", "horticulture", "Shopian", "Sopore", "walnut", "saffron", "weather for farmers"],
+  keywords: ["pay after delivery", "escrow", "compare prices", "buy and sell in Kashmir", "Jammu and Kashmir trade", "mandi rates", "apple price today", "Agmarknet", "cold storage", "vehicle verification", "delivery tracking", "walnut", "saffron"],
   openGraph: {
     type: "website",
     siteName: "KashRoot",
-    title: "KashRoot — orchards, mandi rates & safe agri-trade",
+    title: "KashRoot — trade anything, pay when it arrives",
     description: DESCRIPTION,
     url: "/",
     locale: "en_IN",

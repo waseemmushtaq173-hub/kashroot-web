@@ -46,7 +46,7 @@ export const metadata: Metadata = { alternates: { canonical: '/' } };
 /** Tells search engines the site's name and logo, so a search for "KashRoot" shows it by name. */
 const BRAND_JSON_LD = JSON.stringify([
   { '@context': 'https://schema.org', '@type': 'WebSite', name: 'KashRoot', alternateName: ['Kash Root', 'Kashroot', 'kashroot', 'KashRoot India'], url: `${SITE_URL}/` },
-  { '@context': 'https://schema.org', '@type': 'Organization', name: 'KashRoot', alternateName: 'Kashroot', url: `${SITE_URL}/`, logo: `${SITE_URL}/icons/icon-512.png`, description: 'KashRoot: pay-after-delivery trade, live mandi rates and price comparison for growers, traders and buyers.', sameAs: SOCIAL_LINKS.map((l) => l.href) },
+  { '@context': 'https://schema.org', '@type': 'Organization', name: 'KashRoot', alternateName: 'Kashroot', url: `${SITE_URL}/`, logo: `${SITE_URL}/icons/icon-512.png`, description: 'KashRoot: buy and sell anything across Jammu & Kashmir with pay-after-delivery trade, price comparison and live mandi rates.', sameAs: SOCIAL_LINKS.map((l) => l.href) },
 ]);
 
 // Re-render hourly so the hero opens on the current season, not the build's.
