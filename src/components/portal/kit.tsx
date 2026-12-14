@@ -189,7 +189,7 @@ export const Btn = forwardRef<HTMLButtonElement, BtnProps>(function Btn(
 // Every card: white, a soft #E0E3F5 border and the layered card shadow (globals.css .kr-card), not lifted by hover.
 export const GLASS_CARD = 'kr-card kr-card-flat rounded-3xl';
 
-/** One of the eight spectrum colours (globals.css .kr-icon-badge[data-hue]) for a title: the same title always gets the same one. */
+/** One of eight slots (globals.css .kr-icon-badge[data-hue]: wine or antique gold in turn) for a title: the same title always gets the same one. */
 export function hueOf(title = ''): number {
   let h = 0;
   for (const ch of title) h = (h * 31 + ch.charCodeAt(0)) % 997;
@@ -253,13 +253,14 @@ export function Tile({
   onClick?: () => void;
   badge?: string;
 }) {
-  const cls = `kr-card kr-card-interactive group relative flex h-full flex-col items-start gap-3 rounded-2xl p-4 [transform-style:preserve-3d] text-left no-underline hover:no-underline ${FOCUS} ${theme.outline}`;
+  // A phone: one short row (logo, then the name), so a list of tiles stays compact; from 640 px a card with the logo on top.
+  const cls = `kr-card kr-card-interactive group relative flex h-full min-h-[60px] flex-row items-center gap-3 rounded-2xl p-3 [transform-style:preserve-3d] text-left no-underline hover:no-underline sm:flex-col sm:items-start sm:p-4 ${FOCUS} ${theme.outline}`;
   const body = (
     <>
-      <span data-depth className={`grid h-11 w-11 place-items-center rounded-xl ${theme.tile}`}>
+      <span data-depth className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl sm:h-11 sm:w-11 ${theme.tile}`}>
         <Icon className="h-5 w-5" aria-hidden />
       </span>
-      <span>
+      <span className={`min-w-0 ${badge ? 'pr-16 sm:pr-0' : ''}`}>
         <span className="block font-semibold text-ink">{label}</span>
         {hint && <span className="mt-0.5 block text-xs text-ink-soft">{hint}</span>}
       </span>
@@ -466,8 +467,8 @@ export function PageHeader({
 /** One number on a card: its name, the value (tabular figures), one line of context. */
 export function KpiTile({ label, value, hint, icon: Icon, theme = PORTAL_THEMES.farmer }: { label: string; value: ReactNode; hint?: string; icon?: LucideIcon; theme?: PortalTheme }) {
   return (
-    // In a row these alternate forest green and soft sage (globals.css .kr-kpi), each on its own ledge.
-    <div className="kr-kpi relative rounded-2xl p-3 sm:p-5">
+    // Quiet ivory with a gold hairline and a wine figure (globals.css .kr-kpi), the same for every card in a row.
+    <div className="kr-kpi relative rounded-2xl p-3 sm:p-4">
       <p className="kr-kpi-label flex items-center justify-between gap-2 text-xs font-semibold sm:text-sm">
         {label}
         {Icon && (
@@ -476,7 +477,7 @@ export function KpiTile({ label, value, hint, icon: Icon, theme = PORTAL_THEMES.
           </span>
         )}
       </p>
-      <p className="kr-kpi-value mt-1 text-2xl font-bold leading-tight tracking-tight tabular-nums sm:mt-2 sm:text-3xl">{value}</p>
+      <p className="kr-kpi-value mt-1 text-[22px] font-bold leading-tight tracking-tight tabular-nums sm:mt-1.5 sm:text-[26px]">{value}</p>
       {hint && <p className="kr-kpi-hint mt-1 text-[11px] font-medium leading-snug sm:mt-1.5 sm:text-xs">{hint}</p>}
     </div>
   );

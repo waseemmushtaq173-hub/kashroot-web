@@ -90,7 +90,7 @@ export function ShellTabs({
         const badge = typeof count === 'number' && (
           <span
             className={`ml-auto inline-grid min-w-[1.6rem] place-items-center rounded-full px-1.5 py-0.5 text-xs font-bold tabular-nums ${
-              active ? (vertical ? theme.solid : 'bg-white/25 text-white') : 'bg-slate-900/[0.06] text-slate-700'
+              active ? (vertical ? theme.solid : 'bg-white/25 text-white') : vertical && !light ? 'bg-white/15 text-white' : 'bg-slate-900/[0.06] text-slate-700'
             }`}
           >
             {count}
@@ -149,11 +149,11 @@ export function ShellTabs({
             aria-controls={panelId}
             tabIndex={id === current ? 0 : -1}
             onClick={() => onSelect(id)}
-            className={`flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-2xl px-3 py-1.5 text-left text-[15px] font-semibold leading-tight ring-1 transition sm:inline-flex sm:w-auto sm:shrink-0 sm:whitespace-nowrap sm:rounded-full sm:px-5 sm:text-base ${FOCUS} ${theme.outline} ${
+            className={`flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-1 text-left text-sm font-semibold leading-tight ring-1 transition sm:inline-flex sm:w-auto sm:shrink-0 sm:whitespace-nowrap sm:rounded-full sm:px-4 sm:text-[15px] ${FOCUS} ${theme.outline} ${
               active ? `${theme.solid} shadow-md ring-transparent` : 'bg-white/90 text-slate-700 shadow-sm ring-slate-900/10 hover:bg-white hover:text-slate-900'
             }`}
           >
-            {Icon && <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />}
+            {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden />}
             {/* A phone: a long name wraps onto a second line inside its button instead of pushing the row off the screen. */}
             <span className="min-w-0 flex-1 [overflow-wrap:anywhere] sm:flex-none">{name}</span>
             {badge}

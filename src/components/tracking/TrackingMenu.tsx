@@ -12,7 +12,7 @@ import { useState, type ElementType } from 'react';
 import { BadgeCheck, CircleAlert, MapPinned, Menu, PackageCheck, Radio, Route, Satellite, ShieldCheck, Truck, UserRound } from 'lucide-react';
 
 import { SidebarDrawer } from '@/components/layout/portal/ShellSidebar';
-import { PANEL_TINT, RAINBOW_LINE, SPECTRUM } from '@/components/layout/portal/spectrum';
+import { PANEL_TINT, ACCENT_LINE, SPECTRUM } from '@/components/layout/portal/spectrum';
 
 export type TrackingSection = 'MAP' | 'SIGN_IN' | 'VEHICLES' | 'PICKUPS' | 'TRIP' | 'GPS' | 'DEVICES' | 'VERIFY';
 
@@ -106,7 +106,7 @@ export function TrackingMenu({
       {open && (
         <SidebarDrawer narrow light onClose={() => setOpen(false)} label="Tracking menu">
           <div className={`min-h-full flex-1 ${PANEL_TINT}`}>
-            <div className={RAINBOW_LINE} aria-hidden />
+            <div className={ACCENT_LINE} aria-hidden />
             <div className="px-3 pb-6 pt-4">
               <p className="px-2 pb-4 pr-16 text-lg font-bold text-slate-800">Tracking</p>
               <MenuList
@@ -123,7 +123,7 @@ export function TrackingMenu({
         </SidebarDrawer>
       )}
       <div className={`hidden overflow-hidden rounded-2xl ${PANEL_TINT} shadow-sm ring-1 ring-slate-900/10 lg:block`}>
-        <div className={RAINBOW_LINE} aria-hidden />
+        <div className={ACCENT_LINE} aria-hidden />
         <div className="p-3">
           <MenuList active={active} onPick={onSelect} signedInAs={signedInAs} vehicleCount={vehicleCount} />
         </div>

@@ -2,9 +2,9 @@
 
 /**
  * The portal's numbers (KPIs) as neat stat cards: name, big value, one line
- * of context. The first card is filled with the portal's deep colour; a card
- * that opens something (e.g. the tab with the details) is a button and shows
- * an arrow.
+ * of context. Every card is the same quiet ivory with a gold hairline and a
+ * wine figure (globals.css .kr-kpi); a card that opens something (e.g. the
+ * tab with the details) is a button and shows an arrow.
  */
 import { ArrowUpRight } from 'lucide-react';
 
@@ -19,27 +19,25 @@ export function StatCards({ kpis, theme }: { kpis: KPI[]; theme: PortalTheme; lo
   return (
     <div className={`grid gap-2 sm:gap-4 ${cols}`}>
       {kpis.map((kpi, i) => {
-        // Forest green and soft sage in turn (globals.css .kr-kpi): never a row of white boxes.
-        const lead = i % 2 === 0;
         const body = (
           <>
-            {i === 0 && <ChinarLeaf className="pointer-events-none absolute -bottom-6 -right-4 -z-10 hidden h-28 w-28 -rotate-12 opacity-25 sm:block" color="#FDE68A" />}
+            {i === 0 && <ChinarLeaf className="pointer-events-none absolute -bottom-6 -right-4 -z-10 hidden h-24 w-24 -rotate-12 opacity-[0.14] sm:block" color="#C6A45B" />}
             <span className="flex items-start justify-between gap-3">
               <span className="kr-kpi-label text-xs font-semibold sm:text-sm">{kpi.label}</span>
               {kpi.onClick && (
-                <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ring-1 transition sm:h-8 sm:w-8 ${lead ? 'bg-white/15 text-white ring-white/30' : 'bg-white text-slate-700 ring-slate-900/10 group-hover:bg-slate-900 group-hover:text-white'}`}>
+                <span aria-hidden className={`grid h-7 w-7 shrink-0 place-items-center rounded-full ring-1 transition sm:h-8 sm:w-8 bg-white text-[#7A1838] ring-[#ECDAC4] group-hover:bg-[#7A1838] group-hover:text-white`}>
                   <ArrowUpRight className="h-4 w-4" />
                 </span>
               )}
             </span>
-            <span className="kr-kpi-value mt-1.5 block break-words text-2xl font-bold leading-tight tracking-tight tabular-nums sm:mt-3 sm:text-3xl">{kpi.value}</span>
+            <span className="kr-kpi-value mt-1 block break-words text-[22px] font-bold leading-tight tracking-tight tabular-nums sm:mt-2 sm:text-[26px]">{kpi.value}</span>
             {/* The line's room is kept while its words load, so the cards do not grow later. */}
-            <span className="kr-kpi-hint mt-1 block min-h-4 text-[11px] font-medium leading-snug sm:mt-2 sm:text-xs">{kpi.trend ?? ''}</span>
+            <span className="kr-kpi-hint mt-1 block min-h-4 text-[11px] font-medium leading-snug sm:mt-1.5 sm:text-xs">{kpi.trend ?? ''}</span>
           </>
         );
         // Every card lifts a little under the pointer (the buttons a little more clearly, with their arrow).
         const lone = kpis.length === 3 && i === 2 ? 'col-span-2 sm:col-span-1 ' : '';
-        const face = lone + 'kr-kpi group relative isolate block h-full overflow-hidden rounded-2xl p-3 text-left transition-[transform,box-shadow] sm:p-5 duration-200 ease-out hover:-translate-y-[5px] hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0';
+        const face = lone + 'kr-kpi group relative isolate block h-full overflow-hidden rounded-2xl p-3 text-left transition-[transform,box-shadow] sm:p-4 duration-200 ease-out hover:-translate-y-[5px] hover:shadow-xl motion-reduce:transition-none motion-reduce:hover:translate-y-0';
         return kpi.onClick ? (
           <button
             key={kpi.label}

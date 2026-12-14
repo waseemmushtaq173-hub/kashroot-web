@@ -134,7 +134,7 @@ export function ShellSearch({ getItems, theme, example }: { getItems: () => Sear
         }}
         aria-label="Open search"
         aria-expanded={row}
-        className={`ml-auto grid h-12 w-12 cursor-pointer place-items-center rounded-xl text-slate-700 ring-1 ring-slate-900/10 transition hover:bg-white md:hidden ${FOCUS} ${theme.outline}`}
+        className={`ml-auto grid h-11 w-11 cursor-pointer place-items-center rounded-xl text-slate-700 ring-1 ring-[#E6D3BC] transition hover:bg-white md:hidden ${FOCUS} ${theme.outline}`}
       >
         <Search className="h-5 w-5" aria-hidden />
       </button>
