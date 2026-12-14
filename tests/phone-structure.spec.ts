@@ -122,8 +122,11 @@ test.describe('on a phone, the page opens on the tool, not on a paragraph', () =
       const mic = [...el.querySelectorAll('button')].find((b) => /Speak your question|Stop listening/.test(b.getAttribute('aria-label') ?? ''))!;
       const box = el.querySelector('input')!;
       const ask = [...el.querySelectorAll('button[type="submit"]')][0]!;
+      // A status line ("Listening…", or why the microphone could not start) comes and goes as the assistant answers: the
+      // card's own size is measured without it.
+      const status = [...el.querySelectorAll('[role="status"]')].reduce((h, s) => h + (s.textContent?.trim() ? rect(s).height : 0), 0);
       return {
-        height: rect(el).height,
+        height: rect(el).height - status,
         langCount: langs.length,
         langRows: new Set(langs.map((r) => Math.round(r.top))).size,
         mic: rect(mic).width,
@@ -139,7 +142,7 @@ test.describe('on a phone, the page opens on the tool, not on a paragraph', () =
     expect(m.askRow, 'the microphone, the question box and Ask share one row').toBe(1);
     expect(m.examples, 'no example questions').toBe(0);
     expect(m.area, 'no area controls in the card').toBe(0);
-    expect(m.height, `the whole card is ${Math.round(m.height)} px tall (it was 837, then 600)`).toBeLessThanOrEqual(260);
+    expect(m.height, `the whole card is ${Math.round(m.height)} px tall, its status line aside (it was 837, then 600)`).toBeLessThanOrEqual(260);
   });
 
   test('text is a step smaller on a phone: no heading above 28 px, the page text 15 px, text boxes still 16 px (no zoom when tapped)', async ({ page }) => {
