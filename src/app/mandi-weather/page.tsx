@@ -523,7 +523,7 @@ export default function MandiWeatherPage() {
               value={placeQuery}
               onChange={(e) => setPlaceQuery(e.target.value)}
               onKeyDown={(e) => e.key === 'Escape' && setSuggestions([])}
-              placeholder="Search a town, district or village"
+              placeholder="Search a town or village"
               autoComplete="off"
             />
             {suggestions.length > 0 && placeQuery.trim().length >= 3 && (
