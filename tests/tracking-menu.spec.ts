@@ -142,10 +142,10 @@ test.describe('in the browser', () => {
         // Soft and light, never a dark block of one colour.
         const [r, g, b] = (await drawer.evaluate((el) => getComputedStyle(el).backgroundColor)).match(/\d+/g)!.map(Number);
         expect(r + g + b, 'a light panel, not a dark one').toBeGreaterThan(690);
-        // A rainbow: the eight sections wear (at least six) different colours.
+        // Calm, not a rainbow: the eight sections take two pale KashRoot tones (blush wine, champagne) in turn.
         const hues = await drawer.locator('[data-hue]').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
         expect(hues).toHaveLength(8);
-        expect(new Set(hues).size, 'one soft colour for each section').toBeGreaterThanOrEqual(6);
+        expect(new Set(hues).size, 'two quiet tones, no rainbow').toBe(2);
         // Every section is there at once.
         await expect(drawer.getByRole('button', { name: /Live shipment map|Driver sign-in|My vehicles|Orchard pickup jobs|Start a trip|Live GPS|GPS devices|Verification/ })).toHaveCount(8);
         await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeVisible();

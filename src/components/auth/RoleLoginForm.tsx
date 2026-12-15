@@ -178,7 +178,8 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
   }, [checking, resume, remembered]);
 
   const focusRing = `focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${theme.outline}`;
-  const inputClass = `block min-h-11 w-full rounded-xl border-0 bg-white/90 px-4 py-3 text-base text-slate-900 placeholder:text-slate-400 shadow-sm ring-1 ring-inset ring-slate-200 transition focus:outline-none focus:ring-2 ${theme.inputFocus}`;
+  // 44 px tall: big enough for every thumb and eye, no bigger. A champagne hairline, white inside.
+  const inputClass = `block h-11 w-full rounded-xl border-0 bg-white px-3.5 py-2 text-base text-slate-900 placeholder:text-[#9C8790] shadow-[inset_0_1px_2px_rgba(74,14,36,.06)] ring-1 ring-inset ring-[#E6D3BC] transition focus:outline-none focus:ring-2 ${theme.inputFocus}`;
   // Never greyed out for long: only while signing in. Empty fields get a message instead.
   const canSubmit = !pending;
 
@@ -367,7 +368,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
     const hours = Math.round(PORTAL_SIGNIN_LIMIT_MS / 3_600_000);
     return (
       <PortalAuthFrame portal={portal} labelledBy={ids.heading}>
-        <h2 id={ids.heading} className="font-display text-2xl font-semibold tracking-tight text-slate-900">
+        <h2 id={ids.heading} className="font-display text-xl font-semibold tracking-tight text-[#22101A] sm:text-2xl">
           Welcome back
         </h2>
         <p className="mt-1 text-sm text-slate-600">
@@ -378,14 +379,14 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
           onClick={() => void continueHere()}
           disabled={pending}
           aria-label={`Continue as ${resume.name} (${resume.email})`}
-          className={`mt-6 flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-2xl px-5 py-4 text-left shadow-lg transition disabled:cursor-wait disabled:opacity-70 ${theme.button} ${focusRing}`}
+          className={`mt-5 flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-2xl px-4 py-2.5 text-left transition disabled:cursor-wait disabled:opacity-70 ${theme.button} ${focusRing}`}
         >
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/20" aria-hidden>
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/15 ring-1 ring-[#E8CF9C]/50" aria-hidden>
             {pending ? <Loader2 className="h-5 w-5 animate-spin" /> : <UserRound className="h-5 w-5" />}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-base font-semibold">Continue as {resume.name}</span>
-            <span className="block break-all text-sm opacity-90">({resume.email})</span>
+            <span className="block text-[15px] font-semibold">Continue as {resume.name}</span>
+            <span className="block break-all text-xs opacity-90">({resume.email})</span>
           </span>
           <ArrowRight className="h-5 w-5 shrink-0" aria-hidden />
         </button>
@@ -398,7 +399,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
             setPassword('');
             window.setTimeout(() => emailRef.current?.focus(), 0);
           }}
-          className={`mt-3 min-h-12 w-full cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 ${focusRing}`}
+          className={`mt-3 min-h-11 w-full cursor-pointer rounded-xl px-5 py-2 text-sm font-semibold text-[#4A0E24] ring-1 ring-[#E6D3BC] hover:bg-[#FAF1EC] ${focusRing}`}
         >
           Use another account
         </button>
@@ -421,7 +422,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
     const has = [...new Set(join.has.filter((p) => p !== portal).map((p) => PORTALS[p].label))];
     return (
       <PortalAuthFrame portal={portal} labelledBy={ids.heading}>
-        <h2 id={ids.heading} className="font-display text-2xl font-semibold tracking-tight text-slate-900">
+        <h2 id={ids.heading} className="font-display text-xl font-semibold tracking-tight text-[#22101A] sm:text-2xl">
           Create your {info.label} account
         </h2>
         <p className="mt-2 text-sm text-slate-600">
@@ -437,12 +438,12 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
           type="button"
           onClick={() => void addThisPortal()}
           disabled={joining}
-          className={`mt-6 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold shadow-lg transition disabled:cursor-not-allowed disabled:opacity-60 ${theme.button} ${focusRing}`}
+          className={`mt-5 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${theme.button} ${focusRing}`}
         >
           {joining ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <PlusCircle className="h-4 w-4" aria-hidden />}
           Create my {info.label} account
         </button>
-        <button type="button" onClick={() => void cancelStep()} className={`mt-3 w-full cursor-pointer rounded-xl px-5 py-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50 ${focusRing}`}>
+        <button type="button" onClick={() => void cancelStep()} className={`mt-3 min-h-11 w-full cursor-pointer rounded-xl px-5 py-2 text-sm font-semibold text-[#4A0E24] ring-1 ring-[#E6D3BC] hover:bg-[#FAF1EC] ${focusRing}`}>
           Not now
         </button>
       </PortalAuthFrame>
@@ -452,7 +453,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
   if (twoStepFor) {
     return (
       <PortalAuthFrame portal={portal} labelledBy={ids.heading}>
-        <h2 id={ids.heading} className="font-display text-2xl font-semibold tracking-tight text-slate-900">
+        <h2 id={ids.heading} className="font-display text-xl font-semibold tracking-tight text-[#22101A] sm:text-2xl">
           Two-step sign-in
         </h2>
         <p className="mt-1 text-sm text-slate-600">Your account is protected with an authenticator app.</p>
@@ -466,7 +467,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
   if (step) {
     return (
       <PortalAuthFrame portal={portal} labelledBy={ids.heading}>
-        <h2 id={ids.heading} className="font-display text-2xl font-semibold tracking-tight text-slate-900">
+        <h2 id={ids.heading} className="font-display text-xl font-semibold tracking-tight text-[#22101A] sm:text-2xl">
           Verify it’s you
         </h2>
         <p className="mt-1 text-sm text-slate-600">We’re emailing a one-time code to {step.to}.</p>
@@ -505,7 +506,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
 
   return (
     <PortalAuthFrame portal={portal} labelledBy={ids.heading}>
-      <h2 id={ids.heading} className="font-display text-2xl font-semibold tracking-tight text-slate-900">
+      <h2 id={ids.heading} className="font-display text-xl font-semibold tracking-tight text-[#22101A] sm:text-2xl">
         Sign in to the {info.label} portal
       </h2>
       {/* The heading says where you are, and "Create an account" is under the button: the explanation is for screen readers only. */}
@@ -548,10 +549,10 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
       )}
 
       <SecurityGate place={portal}>
-        <form onSubmit={handleSubmit} noValidate className={`mt-6 space-y-5 ${checking ? 'hidden' : ''}`}>
+        <form onSubmit={handleSubmit} noValidate className={`mt-5 space-y-4 ${checking ? 'hidden' : ''}`}>
           {guard.trap}
           <div>
-            <label htmlFor={ids.email} className="block text-sm font-medium text-slate-800">
+            <label htmlFor={ids.email} className="block text-sm font-medium text-[#3A2430]">
               Email address
             </label>
             <input
@@ -564,20 +565,20 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
               autoCapitalize="none"
               spellCheck={false}
               placeholder="you@example.com"
-              className={`mt-1.5 ${inputClass}`}
+              className={`mt-1 ${inputClass}`}
             />
           </div>
 
           <div>
             <div className="flex items-center justify-between">
-              <label htmlFor={ids.password} className="block text-sm font-medium text-slate-800">
+              <label htmlFor={ids.password} className="block text-sm font-medium text-[#3A2430]">
                 Password
               </label>
               <Link href={AUTH_ROUTES.forgotPassword} className={`inline-flex min-h-11 items-center rounded text-sm font-medium ${theme.link} ${focusRing}`}>
                 Forgot password?
               </Link>
             </div>
-            <div className="relative mt-1.5">
+            <div className="relative mt-1">
               <input
                 ref={passwordRef}
                 id={ids.password}
@@ -592,7 +593,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
                 onClick={() => setShowPassword((s) => !s)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 aria-pressed={showPassword}
-                className={`absolute right-0.5 top-1/2 grid h-11 w-11 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 ${focusRing}`}
+                className={`absolute right-0 top-1/2 grid h-11 w-11 -translate-y-1/2 cursor-pointer place-items-center rounded-lg text-[#7A5A6A] transition hover:bg-[#FAF1EC] hover:text-[#4A0E24] ${focusRing}`}
               >
                 {showPassword ? <EyeOff className="h-5 w-5" aria-hidden /> : <Eye className="h-5 w-5" aria-hidden />}
               </button>
@@ -618,7 +619,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
             type="submit"
             data-kr-plain
             disabled={!canSubmit}
-            className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-semibold shadow-lg transition disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${theme.button} ${focusRing}`}
+            className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none ${theme.button} ${focusRing}`}
           >
             {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
             {pending ? 'Signing in…' : `Sign in to ${info.label}`}
@@ -640,7 +641,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
         </form>
       </SecurityGate>
 
-      <div className="mt-6 space-y-3 text-sm text-slate-600">
+      <div className="mt-5 space-y-2 text-sm text-slate-600">
         {portal !== 'admin' && portal !== 'hub' && (
           <p>
             New to KashRoot?{' '}
@@ -649,7 +650,7 @@ export function RoleLoginForm({ portal, next, verified = false }: RoleLoginFormP
             </Link>
           </p>
         )}
-        <p className="border-t border-slate-900/5 pt-3">
+        <p className="border-t border-[#ECDAC4]/70 pt-2">
           Wrong portal?{' '}
           <Link href="/login" className={`rounded font-semibold text-slate-800 underline-offset-4 hover:underline ${focusRing}`}>
             Choose another sign-in

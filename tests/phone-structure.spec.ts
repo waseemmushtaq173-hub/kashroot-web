@@ -66,20 +66,23 @@ test.describe('on a phone, the page opens on the tool, not on a paragraph', () =
     expect(b.width).toBeGreaterThanOrEqual(44);
   });
 
-  test('sign-in pages: each portal\u2019s button has its own colour and the form fits the first screen', async ({ page }) => {
+  test('sign-in pages: every portal\u2019s button is the same premium wine, 44 to 48 px tall, and the form fits the first screen', async ({ page }) => {
     const colours: Record<string, string> = {};
     for (const id of ['farmer', 'buyer', 'kissan', 'rental', 'tracking', 'dealer', 'expert', 'trader', 'business']) {
       await page.goto(`/login/${id}`, { waitUntil: 'load' });
       const button = page.getByRole('button', { name: /^Sign in to / }).last();
       await expect(button).toBeVisible();
-      const info = await button.evaluate((el) => ({ img: getComputedStyle(el).backgroundImage, bottom: el.getBoundingClientRect().bottom }));
-      colours[id] = info.img.match(/rgb\([^)]*\)/)?.[0] ?? info.img;
+      const info = await button.evaluate((el) => ({ img: getComputedStyle(el).backgroundImage, bottom: el.getBoundingClientRect().bottom, height: el.getBoundingClientRect().height }));
+      colours[id] = info.img;
+      expect(info.height, `${id}: easy to tap, not oversized`).toBeGreaterThanOrEqual(44);
+      expect(info.height, `${id}: easy to tap, not oversized`).toBeLessThanOrEqual(48);
       // Ending above 700px leaves room for the "I am human" box (about 80px) and still keeps the button on an 800px screen.
       expect(info.bottom, `${id}: the sign-in button ends inside the first screen`).toBeLessThan(700);
     }
-    // One colour per portal, none of them the shared wine the site's push-button rule paints on every submit button.
-    expect(new Set(Object.values(colours)).size, JSON.stringify(colours)).toBe(Object.keys(colours).length);
-    expect(Object.values(colours)).not.toContain('rgb(158, 42, 78)');
+    // One look for every portal (a portal is told apart by its logo and name): the sign-in button's own wine gradient,
+    // #9E2A4E through #7A1838 to #4A0E24.
+    expect(new Set(Object.values(colours)).size, JSON.stringify(colours)).toBe(1);
+    expect(colours.farmer).toMatch(/rgb\(158, 42, 78\).*rgb\(122, 24, 56\).*rgb\(74, 14, 36\)/);
   });
 
   test('register: on the narrowest common phone (360 px) the chosen tick never sits on the role name and the hint stays short', async ({ page }) => {

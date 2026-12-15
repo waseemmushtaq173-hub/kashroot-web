@@ -1,5 +1,5 @@
-/* ── KashRoot palette: premium wine and champagne gold on warm ivory by default (the home page's look);
-      each portal sets its own hue (PortalShell data-portal). ── */
+/* ── KashRoot palette: premium wine and champagne gold on warm ivory, the same in every portal and dashboard
+      (each portal is told apart by its logo and name, not by a colour). ── */
 :root {
   --kr-forest-rgb: 122 24 56;    /* #7A1838 wine: buttons, links, chosen tabs (9.6:1 on white) */
   --kr-deep-rgb: 74 14 36;       /* #4A0E24 */
@@ -13,119 +13,6 @@
   --kr-mist-deep-rgb: 246 238 226;
   --kr-paper-rgb: 255 252 247;
   --kr-ink-rgb: 34 16 26;        /* #22101A */
-}
-:is([data-portal="farmer"],[data-portal="seller"]) {
-  --kr-forest-rgb: 190 18 60;
-  --kr-deep-rgb: 136 19 55;
-  --kr-mid-rgb: 225 29 72;
-  --kr-soft-rgb: 255 241 242;
-  --kr-line-rgb: 254 205 211;
-  --kr-pine-rgb: 76 5 25;
-  --kr-edge-rgb: 244 143 163;
-  --kr-edge-soft-rgb: 250 190 200;
-  --kr-mist-rgb: 253 238 240;
-  --kr-mist-deep-rgb: 252 226 230;
-  --kr-paper-rgb: 255 247 248;
-  --kr-ink-rgb: 58 20 30;
-}
-:is([data-portal="buyer"]) {
-  --kr-forest-rgb: 29 78 216;
-  --kr-deep-rgb: 30 58 138;
-  --kr-mid-rgb: 59 130 246;
-  --kr-soft-rgb: 239 246 255;
-  --kr-line-rgb: 191 219 254;
-  --kr-pine-rgb: 23 37 84;
-  --kr-edge-rgb: 147 181 245;
-  --kr-edge-soft-rgb: 191 210 250;
-  --kr-mist-rgb: 234 242 253;
-  --kr-mist-deep-rgb: 222 233 252;
-  --kr-paper-rgb: 246 250 255;
-  --kr-ink-rgb: 20 35 70;
-}
-:is([data-portal="rental"],[data-portal="provider"]) {
-  --kr-forest-rgb: 14 116 144;
-  --kr-deep-rgb: 22 78 99;
-  --kr-mid-rgb: 6 182 212;
-  --kr-soft-rgb: 236 254 255;
-  --kr-line-rgb: 165 243 252;
-  --kr-pine-rgb: 8 51 68;
-  --kr-edge-rgb: 103 214 232;
-  --kr-edge-soft-rgb: 165 225 238;
-  --kr-mist-rgb: 229 247 250;
-  --kr-mist-deep-rgb: 216 240 245;
-  --kr-paper-rgb: 245 253 254;
-  --kr-ink-rgb: 16 50 62;
-}
-:is([data-portal="kissan"]) {
-  --kr-forest-rgb: 194 65 12;
-  --kr-deep-rgb: 124 45 18;
-  --kr-mid-rgb: 249 115 22;
-  --kr-soft-rgb: 255 247 237;
-  --kr-line-rgb: 254 215 170;
-  --kr-pine-rgb: 67 20 7;
-  --kr-edge-rgb: 245 170 110;
-  --kr-edge-soft-rgb: 250 205 170;
-  --kr-mist-rgb: 253 242 232;
-  --kr-mist-deep-rgb: 252 232 216;
-  --kr-paper-rgb: 255 250 245;
-  --kr-ink-rgb: 60 28 14;
-}
-:is([data-portal="tracking"]) {
-  --kr-forest-rgb: 109 40 217;
-  --kr-deep-rgb: 76 29 149;
-  --kr-mid-rgb: 139 92 246;
-  --kr-soft-rgb: 245 243 255;
-  --kr-line-rgb: 221 214 254;
-  --kr-pine-rgb: 46 16 101;
-  --kr-edge-rgb: 183 160 245;
-  --kr-edge-soft-rgb: 215 205 250;
-  --kr-mist-rgb: 240 237 252;
-  --kr-mist-deep-rgb: 230 225 249;
-  --kr-paper-rgb: 249 247 255;
-  --kr-ink-rgb: 40 22 80;
-}
-:is([data-portal="dealer"]) {
-  --kr-forest-rgb: 162 28 175;
-  --kr-deep-rgb: 112 26 117;
-  --kr-mid-rgb: 217 70 239;
-  --kr-soft-rgb: 253 244 255;
-  --kr-line-rgb: 245 208 254;
-  --kr-pine-rgb: 74 4 78;
-  --kr-edge-rgb: 230 150 240;
-  --kr-edge-soft-rgb: 240 190 248;
-  --kr-mist-rgb: 250 238 252;
-  --kr-mist-deep-rgb: 246 226 250;
-  --kr-paper-rgb: 254 249 255;
-  --kr-ink-rgb: 60 18 64;
-}
-:is([data-portal="expert"]) {
-  /* teal-700: text on the pale panel 5.3:1 and white on a button 5.5:1 (teal-600 was 3.6 and 3.7) */
-  --kr-forest-rgb: 15 118 110;
-  --kr-deep-rgb: 19 78 74;
-  --kr-mid-rgb: 20 184 166;
-  --kr-soft-rgb: 240 253 250;
-  --kr-line-rgb: 153 246 228;
-  --kr-pine-rgb: 6 48 46;
-  --kr-edge-rgb: 100 210 198;
-  --kr-edge-soft-rgb: 170 232 224;
-  --kr-mist-rgb: 230 248 245;
-  --kr-mist-deep-rgb: 216 240 236;
-  --kr-paper-rgb: 246 253 252;
-  --kr-ink-rgb: 16 52 50;
-}
-:is([data-portal="trader"]) {
-  --kr-forest-rgb: 180 83 9;
-  --kr-deep-rgb: 120 53 15;
-  --kr-mid-rgb: 245 158 11;
-  --kr-soft-rgb: 255 251 235;
-  --kr-line-rgb: 253 230 138;
-  --kr-pine-rgb: 69 26 3;
-  --kr-edge-rgb: 240 190 90;
-  --kr-edge-soft-rgb: 248 220 150;
-  --kr-mist-rgb: 252 246 228;
-  --kr-mist-deep-rgb: 250 238 208;
-  --kr-paper-rgb: 255 253 245;
-  --kr-ink-rgb: 62 38 12;
 }
 
 @tailwind base;
@@ -147,21 +34,6 @@
   --kr-chinar-deep: rgb(var(--kr-pine-rgb));
   --kr-ivory: #FBF8F0;
   --kr-copper: #B4532A;
-}
-
-:is([data-portal="hub"]) {
-  --kr-forest-rgb: 3 105 161;
-  --kr-deep-rgb: 12 74 110;
-  --kr-mid-rgb: 14 165 233;
-  --kr-soft-rgb: 240 249 255;
-  --kr-line-rgb: 186 230 253;
-  --kr-pine-rgb: 8 47 73;
-  --kr-edge-rgb: 125 211 252;
-  --kr-edge-soft-rgb: 186 230 253;
-  --kr-mist-rgb: 234 244 252;
-  --kr-mist-deep-rgb: 222 237 250;
-  --kr-paper-rgb: 247 251 255;
-  --kr-ink-rgb: 17 40 60;
 }
 
 /*
@@ -205,6 +77,13 @@
   --kr-card-hover-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px rgb(var(--kr-edge-soft-rgb)), 0 3px 0 #C6A45B, 0 16px 30px -8px rgb(var(--kr-deep-rgb) / .22);
   /* A card inside a card: the same build with a lighter sage ledge, so a list is not a stack of heavy green lines. */
   --kr-inset-card-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px rgb(var(--kr-edge-soft-rgb)), 0 2px 0 rgb(var(--kr-edge-rgb)), 0 6px 14px -6px rgb(var(--kr-deep-rgb) / .12);
+}
+
+/* Inside the portals, dashboards and tools a card stands on a thin champagne gold ledge instead of the heavy wine one,
+   so a page of cards stays calm: wine is kept for the main button, the chosen tab and the banner. */
+:is([data-kr-shell], .kr-light) {
+  --kr-card-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px rgb(var(--kr-edge-soft-rgb)), 0 2px 0 rgb(var(--kr-edge-rgb)), 0 10px 24px -10px rgb(var(--kr-deep-rgb) / .16);
+  --kr-card-hover-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px rgb(var(--kr-edge-rgb)), 0 3px 0 #C6A45B, 0 16px 30px -10px rgb(var(--kr-deep-rgb) / .24);
 }
 
 /* Figures line up in every table. */
@@ -587,34 +466,18 @@ dialog.kr-drawer[open] { animation: kr-drawer-in 0.22s ease-out; }
     transition: box-shadow 200ms ease, transform 200ms ease;
   }
 
-  /* A number on a card. In a row of them they alternate: forest green (white figure, gold name), then soft sage. */
+  /* A number on a card: quiet ivory with a champagne hairline and a thin gold ledge; the figure in deep wine, the name in
+     antique gold. Every card in a row is the same, so the numbers, not the colours, are what the eye reads. */
   .kr-kpi {
-    --kpi-label: rgb(var(--kr-forest-rgb));
-    --kpi-value: rgb(var(--kr-forest-rgb));
-    --kpi-hint: rgb(var(--kr-mid-rgb));
-    background: linear-gradient(180deg, rgb(var(--kr-paper-rgb)) 0%, rgb(var(--kr-soft-rgb)) 100%);
-    box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px rgb(var(--kr-edge-soft-rgb)), 0 3px 0 rgb(var(--kr-forest-rgb)), 0 10px 22px -8px rgb(var(--kr-deep-rgb) / .18);
-  }
-  .kr-kpi:nth-child(odd) {
-    --kpi-label: #D9BE7C;
-    --kpi-value: #FFFFFF;
-    --kpi-hint: rgb(var(--kr-soft-rgb));
-    background: linear-gradient(160deg, rgb(var(--kr-mid-rgb)) 0%, rgb(var(--kr-forest-rgb)) 55%, rgb(var(--kr-deep-rgb)) 100%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgb(var(--kr-pine-rgb)), 0 3px 0 #C6A45B, 0 12px 26px -8px rgb(var(--kr-deep-rgb) / .4);
+    --kpi-label: #7A5A24;
+    --kpi-value: #4A0E24;
+    --kpi-hint: #6B5560;
+    background: linear-gradient(180deg, #FFFFFF 0%, #FBF6EE 100%);
+    box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px #ECDAC4, 0 2px 0 #D6B88C, 0 10px 22px -12px rgba(74, 14, 36, .22);
   }
   .kr-kpi-label { color: var(--kpi-label); }
   .kr-kpi-value { color: var(--kpi-value); }
   .kr-kpi-hint { color: var(--kpi-hint); }
-
-  /* The spectrum: the first card above is the portal's own colour; the others take amber, emerald, rose, violet, cyan,
-     fuchsia and teal in turn, dark ones (white figure) alternating with pale ones (dark figure). Every pair is 4.5:1 or better. */
-  .kr-kpi:nth-child(8n+3) { --kpi-label: #FFE9A8; --kpi-value: #FFFFFF; --kpi-hint: #D1FAE5; background: linear-gradient(160deg, #059669 0%, #047857 52%, #064E3B 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 3px 0 #C6A45B, 0 12px 26px -8px rgba(6, 78, 59, .45); }
-  .kr-kpi:nth-child(8n+5) { --kpi-label: #FFE9A8; --kpi-value: #FFFFFF; --kpi-hint: #EDE9FE; background: linear-gradient(160deg, #7C3AED 0%, #6D28D9 52%, #4C1D95 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 3px 0 #C6A45B, 0 12px 26px -8px rgba(76, 29, 149, .45); }
-  .kr-kpi:nth-child(8n+7) { --kpi-label: #FFE9A8; --kpi-value: #FFFFFF; --kpi-hint: #FAE8FF; background: linear-gradient(160deg, #C026D3 0%, #A21CAF 52%, #701A75 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 1px rgba(255, 255, 255, .12), 0 3px 0 #C6A45B, 0 12px 26px -8px rgba(112, 26, 117, .45); }
-  .kr-kpi:nth-child(8n+2) { --kpi-label: #92400E; --kpi-value: #78350F; --kpi-hint: #B45309; background: linear-gradient(180deg, #FFFBEB 0%, #FEF3C7 100%); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px #FCD34D, 0 3px 0 #D97706, 0 10px 22px -8px rgba(180, 83, 9, .25); }
-  .kr-kpi:nth-child(8n+4) { --kpi-label: #9F1239; --kpi-value: #881337; --kpi-hint: #BE123C; background: linear-gradient(180deg, #FFF1F2 0%, #FFE4E6 100%); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px #FDA4AF, 0 3px 0 #E11D48, 0 10px 22px -8px rgba(159, 18, 57, .25); }
-  .kr-kpi:nth-child(8n+6) { --kpi-label: #155E75; --kpi-value: #164E63; --kpi-hint: #0E7490; background: linear-gradient(180deg, #ECFEFF 0%, #CFFAFE 100%); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px #67E8F9, 0 3px 0 #0891B2, 0 10px 22px -8px rgba(14, 116, 144, .25); }
-  .kr-kpi:nth-child(8n+8) { --kpi-label: #115E59; --kpi-value: #134E4A; --kpi-hint: #0F766E; background: linear-gradient(180deg, #F0FDFA 0%, #CCFBF1 100%); box-shadow: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px #5EEAD4, 0 3px 0 #0D9488, 0 10px 22px -8px rgba(15, 118, 110, .25); }
 
   /* The hero banner at the top of every portal page (portal kit PageHeader): premium, not a rainbow.
      A champagne gold hairline along the bottom edge, a warm gold glow from the top right and a deeper shade from the
@@ -649,22 +512,21 @@ dialog.kr-drawer[open] { animation: kr-drawer-in 0.22s ease-out; }
     box-shadow: 0 3px 0 #8E7230, 0 8px 14px -4px rgba(0, 0, 0, .45) !important;
   }
 
-  /* A forest and gold icon badge standing on its own ledge (portal cards, panel titles). */
+  /* A wine and gold icon badge standing on its own ledge (portal cards, panel titles). */
   .kr-icon-badge {
     background: linear-gradient(135deg, rgb(var(--kr-forest-rgb)) 0%, rgb(var(--kr-mid-rgb)) 100%);
     color: #FFFFFF;
     border: 1px solid #C6A45B;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 rgb(var(--kr-pine-rgb)), 0 3px 8px -3px rgb(var(--kr-deep-rgb) / .35);
   }
-  /* Panel titles pick a colour from the spectrum (portal kit Panel sets data-hue from the title). */
-  .kr-icon-badge[data-hue='0'] { background: linear-gradient(135deg, #BE123C, #E11D48); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 #881337, 0 3px 8px -3px rgba(136, 19, 55, .35); }
-  .kr-icon-badge[data-hue='1'] { background: linear-gradient(135deg, #B45309, #D97706); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 #78350F, 0 3px 8px -3px rgba(120, 53, 15, .35); }
-  .kr-icon-badge[data-hue='2'] { background: linear-gradient(135deg, #047857, #10B981); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 #064E3B, 0 3px 8px -3px rgba(6, 78, 59, .35); }
-  .kr-icon-badge[data-hue='3'] { background: linear-gradient(135deg, #0E7490, #06B6D4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 #164E63, 0 3px 8px -3px rgba(22, 78, 99, .35); }
-  .kr-icon-badge[data-hue='4'] { background: linear-gradient(135deg, #6D28D9, #8B5CF6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 #4C1D95, 0 3px 8px -3px rgba(76, 29, 149, .35); }
-  .kr-icon-badge[data-hue='5'] { background: linear-gradient(135deg, #A21CAF, #D946EF); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 #701A75, 0 3px 8px -3px rgba(112, 26, 117, .35); }
-  .kr-icon-badge[data-hue='6'] { background: linear-gradient(135deg, #C2410C, #F97316); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 #7C2D12, 0 3px 8px -3px rgba(124, 45, 18, .35); }
-  .kr-icon-badge[data-hue='7'] { background: linear-gradient(135deg, #0F766E, #14B8A6); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 2px 0 #134E4A, 0 3px 8px -3px rgba(19, 78, 74, .35); }
+  /* Panel titles alternate two quiet tones (portal kit Panel sets data-hue from the title): the wine badge above, or
+     antique gold with a deep wine glyph. Never a rainbow. */
+  .kr-icon-badge:is([data-hue='1'], [data-hue='3'], [data-hue='5'], [data-hue='7']) {
+    background: linear-gradient(135deg, #F6E4BC 0%, #E3C98F 100%);
+    color: #4A0E24;
+    border-color: #C6A45B;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 2px 0 #A88544, 0 3px 8px -3px rgba(122, 90, 36, .35);
+  }
   /* A portal's logo on the home page (PortalGrid): a raised, glossy wine tile with a thin gold rim and a champagne glyph,
      the same wine and gold as the season ticket, the bottom bar's microphone and the KashRoot emblem, so the portals read
      as part of the one page. A lit top and a darker base make it a small 3D app icon. */
@@ -852,16 +714,8 @@ dialog.kr-drawer[open] { animation: kr-drawer-in 0.22s ease-out; }
     radial-gradient(30rem 20rem at 0% 44%, rgba(201, 161, 91, .10), transparent 66%);
 }
 
-/* ───────── The sidebar menu: one colour of the spectrum for each entry's icon ─────────
-   Soft 300-level hues, bright enough on the deep sidebar (3:1 or better for an icon); the chosen entry keeps its own look. */
-:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]):nth-child(8n+1) svg { color: #FDA4AF; }
-:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]):nth-child(8n+2) svg { color: #FCD34D; }
-:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]):nth-child(8n+3) svg { color: #6EE7B7; }
-:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]):nth-child(8n+4) svg { color: #67E8F9; }
-:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]):nth-child(8n+5) svg { color: #C4B5FD; }
-:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]):nth-child(8n+6) svg { color: #F0ABFC; }
-:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]):nth-child(8n+7) svg { color: #FDBA74; }
-:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]):nth-child(8n+8) svg { color: #5EEAD4; }
+/* ───────── The sidebar menu: every entry's icon in champagne gold on the deep wine (7:1), the chosen entry keeps its own look ───────── */
+:is(aside, .kr-drawer:not(.kr-drawer-light)) [role="tablist"] > [role="tab"]:not([aria-selected="true"]) svg { color: #E8CF9C; }
 
 /* ───────── Button sizes: each one as big as its job ─────────
    Inside a portal or a tool the many small and secondary buttons (rows, cards, filters, "Refresh") are drawn as a compact

@@ -1,6 +1,6 @@
 /**
- * The menu a portal opens on a phone (every portal shares it): a slim panel on the left, light, with a soft rainbow, one pale
- * colour for each section: not a deep block of the portal's colour. The large screens keep the portal's deep sidebar. Uses the
+ * The menu a portal opens on a phone (every portal shares it): a slim panel on the left, warm ivory, each section's icon on a
+ * pale chip in blush wine or champagne gold: not a rainbow and not a deep block of colour. The large screens keep the portal's deep sidebar. Uses the
  * portal-frame test page (made-up names only); needs a server started with KR_TEST_PAGES=1 (KR_BASE_URL says where).
  */
 import { join } from 'node:path';
@@ -23,13 +23,15 @@ test.describe('on a phone', () => {
     // Light, not a dark block.
     const [r, g, b] = (await drawer.evaluate((el) => getComputedStyle(el).backgroundColor)).match(/\d+/g)!.map(Number);
     expect(r + g + b, 'a light panel').toBeGreaterThan(690);
-    // A rainbow: the sections wear different pale colours, and each row is at least 44 px to tap.
+    // Calm, not a rainbow: every section's icon chip is one of two pale KashRoot tones (blush wine, champagne), taken in
+    // turn; and each row is at least 44 px to tap.
     const tabs = drawer.getByRole('tab');
     const count = await tabs.count();
     expect(count).toBeGreaterThanOrEqual(5);
     const hues = await drawer.locator('[data-hue]').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
     expect(hues).toHaveLength(count);
-    expect(new Set(hues).size, 'one colour for each section').toBe(count);
+    expect(new Set(hues).size, 'two quiet tones, no rainbow').toBe(2);
+    for (let i = 1; i < count; i++) expect(hues[i], `section ${i + 1} differs from the one above it`).not.toBe(hues[i - 1]);
     for (let i = 0; i < count; i++) expect((await tabs.nth(i).boundingBox())!.height, `section ${i + 1} tap height`).toBeGreaterThanOrEqual(44);
     // Everything in it is readable (WCAG AA), and nothing runs sideways.
     await page.addScriptTag({ path: axePath });

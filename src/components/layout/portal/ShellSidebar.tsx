@@ -16,7 +16,7 @@ import { FOCUS, type PortalTheme } from '@/components/portal/kit';
 import type { NavItem, PortalTab } from '@/components/layout/PortalShell';
 import { InstallAppCard } from '@/components/layout/portal/InstallAppCard';
 import { ShellTabs } from '@/components/layout/portal/ShellTabs';
-import { PANEL_TINT, RAINBOW_LINE } from '@/components/layout/portal/spectrum';
+import { PANEL_TINT, ACCENT_LINE } from '@/components/layout/portal/spectrum';
 import { initialsOf, type ShellLook } from '@/components/layout/portal/look';
 import { liftToasts } from '@/lib/client/toastLayer';
 
@@ -56,7 +56,7 @@ export interface SidebarProps {
   onNavigate?: () => void;
   /** Bigger rows, for the drawer. */
   large?: boolean;
-  /** The phone drawer's soft look (a light panel with a rainbow of pale colours), not the portal's deep colour. */
+  /** The phone drawer's soft look (a warm ivory panel, pale wine and gold chips), not the deep wine sidebar. */
   light?: boolean;
   /** Who is signed in to this portal: the greeting at the top ("Hi, Ghulam 👋"). Nothing shows for a visitor who is not signed in. */
   signedIn?: boolean | null;
@@ -118,7 +118,7 @@ export function SidebarContent(props: SidebarProps) {
 
   return (
     <div className={`relative flex min-h-full flex-col gap-7 px-4 pb-5 pt-6 ${light ? PANEL_TINT : ''}`}>
-      {light && <div aria-hidden className={`absolute inset-x-0 top-0 ${RAINBOW_LINE}`} />}
+      {light && <div aria-hidden className={`absolute inset-x-0 top-0 ${ACCENT_LINE}`} />}
       {/* Logo and the portal's name */}
       <div className="px-2">
         <Link href="/" onClick={onNavigate} aria-label="KashRoot home" className={`inline-flex min-h-12 items-center rounded-xl no-underline hover:no-underline ${FOCUS} ${light ? 'text-slate-900 focus-visible:outline-slate-500' : 'text-white focus-visible:outline-champagne'}`}>
